@@ -43,11 +43,16 @@ if (admin_needs_setup()) {
 if ($adminPage === 'login') {
     if (is_post()) {
         csrf_verify();
-        if (admin_login($_POST['password'] ?? '')) {
+        $lockedFor = admin_login_lockout_remaining();
+        if ($lockedFor > 0) {
+            $loginError = 'Too many failed attempts. Try again in '
+                . (int) ceil($lockedFor / 60) . ' minute(s).';
+        } elseif (admin_login($_POST['password'] ?? '')) {
             header('Location: ' . admin_url());
             exit;
+        } else {
+            $loginError = 'Incorrect password.';
         }
-        $loginError = 'Incorrect password.';
     }
     require BASE_PATH . '/templates/admin/login.php';
     exit;

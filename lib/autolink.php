@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/url_guard.php';
+
 /**
  * Process raw text into HTML with autolinked URLs, #hashtags, @mentions.
  * Returns ['html' => string, 'hashtags' => string[], 'mentions' => array]
@@ -128,25 +130,26 @@ function resolve_mentions(array &$mentions): void
  */
 function webfinger_lookup(string $username, string $domain): ?string
 {
+    // The domain comes from post text (@user@domain), so constrain it to a
+    // plausible hostname before building a URL from it.
+    if (!preg_match('/^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$/', $domain) || !str_contains($domain, '.')) {
+        return null;
+    }
+
     $url = 'https://' . $domain . '/.well-known/webfinger?resource='
         . urlencode('acct:' . $username . '@' . $domain);
 
-    $ch = curl_init($url);
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT => 8,
-        CURLOPT_FOLLOWLOCATION => true,
-        CURLOPT_HTTPHEADER => ['Accept: application/jrd+json, application/json'],
-        CURLOPT_USERAGENT => 'ActivityPub-Bot/1.0',
-    ]);
-    $response = curl_exec($ch);
-    $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
+    $result = url_guard_request($url, 'GET', [
+        'Accept: application/jrd+json, application/json',
+        'User-Agent: ActivityPub-Bot/1.0',
+    ], null, 8);
 
-    if (!$response || $code !== 200)
+    if ($result['status'] !== 200)
         return null;
 
-    $data = json_decode((string) $response, true);
+    $data = json_decode($result['body'], true);
+    if (!is_array($data))
+        return null;
     foreach ($data['links'] ?? [] as $link) {
         if (($link['rel'] ?? '') === 'self' && isset($link['href'])) {
             return $link['href'];

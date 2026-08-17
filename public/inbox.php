@@ -34,7 +34,26 @@ if (empty($activity['type'])) {
     error_response(400, 'Missing activity type');
 }
 
-$actorUri = $actor['id'] ?? ($activity['actor'] ?? '');
+// The signature proves who sent this; refuse activities claiming to be from
+// anyone else.
+if (!http_sig_activity_actor_matches($actor, $activity)) {
+    error_response(401, 'Activity actor does not match signing key');
+}
+
+// Only the signature-verified identity is authoritative — never fall back to
+// the unverified actor in the request body.
+$actorUri = $actor['id'] ?? '';
+if ($actorUri === '') {
+    error_response(401, 'Could not determine verified actor');
+}
+
+// Drop replays of an already-processed activity.
+if (activity_seen_before((string)($activity['id'] ?? ''))) {
+    http_response_code(202);
+    header('Content-Type: application/json');
+    echo '{"status":"duplicate"}';
+    exit;
+}
 
 // Check if sender is blocked
 $blocked = db_get(

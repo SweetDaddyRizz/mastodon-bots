@@ -60,7 +60,7 @@ require BASE_PATH . '/templates/admin/layout.php';
     <?php foreach ($pendingFollowers as $pf): ?>
     <tr>
       <td class="break-all text-sm"><a href="<?= h($pf['follower_uri']) ?>" target="_blank"><?= h($pf['follower_uri']) ?></a></td>
-      <td class="text-sm text-muted"><?= h(date('M j, Y', strtotime($pf['created_at']))) ?></td>
+      <td class="text-sm text-muted"><?= h(format_datetime($pf['created_at'], 'M j, Y')) ?></td>
       <td>
         <form method="POST" action="<?= h(admin_url('social/' . $account['id'] . '/accept_follower')) ?>" class="inline-form">
           <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
@@ -92,7 +92,7 @@ require BASE_PATH . '/templates/admin/layout.php';
     <?php foreach ($followers as $f): ?>
     <tr>
       <td class="break-all text-sm"><a href="<?= h($f['follower_uri']) ?>" target="_blank"><?= h($f['follower_uri']) ?></a></td>
-      <td class="text-sm text-muted"><?= h(date('M j, Y', strtotime($f['created_at']))) ?></td>
+      <td class="text-sm text-muted"><?= h(format_datetime($f['created_at'], 'M j, Y')) ?></td>
     </tr>
     <?php endforeach; ?>
     </tbody>
@@ -139,7 +139,7 @@ require BASE_PATH . '/templates/admin/layout.php';
     <?php foreach ($blocks as $b): ?>
     <tr>
       <td class="break-all text-sm"><?= h($b['target_uri']) ?></td>
-      <td class="text-sm text-muted"><?= h(date('M j, Y', strtotime($b['created_at']))) ?></td>
+      <td class="text-sm text-muted"><?= h(format_datetime($b['created_at'], 'M j, Y')) ?></td>
       <td>
         <form method="POST" action="<?= h(admin_url('social/' . $account['id'] . '/unblock')) ?>" class="inline-form">
           <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">

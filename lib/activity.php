@@ -96,12 +96,16 @@ function build_actor(array $account): array {
     $profileFields = json_decode($account['profile_fields'] ?? '[]', true) ?: [];
     if (!empty($profileFields)) {
         $actor['attachment'] = array_map(function (array $f): array {
-            $value = $f['value'];
+            // Remote servers render these as HTML, so escape both fields.
+            $value = (string) ($f['value'] ?? '');
             if (filter_var($value, FILTER_VALIDATE_URL)) {
                 $esc   = htmlspecialchars($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
                 $value = '<a href="' . $esc . '" rel="me nofollow noopener noreferrer" target="_blank">' . $esc . '</a>';
+            } else {
+                $value = htmlspecialchars($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
             }
-            return ['type' => 'PropertyValue', 'name' => $f['name'], 'value' => $value];
+            $name = htmlspecialchars((string) ($f['name'] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            return ['type' => 'PropertyValue', 'name' => $name, 'value' => $value];
         }, $profileFields);
     }
 

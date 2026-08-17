@@ -2,6 +2,16 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/crypto.php';
+require_once __DIR__ . '/url_guard.php';
+
+// Incoming signatures must cover these headers, or the signature proves nothing
+// about the request target or the body.
+const HTTP_SIG_REQUIRED_HEADERS = ['(request-target)', 'host', 'date'];
+
+// Maximum accepted clock skew for the Date header. One hour is tight enough to
+// bound replay while tolerating the clock drift seen across real instances;
+// replay within the window is caught by the seen-activity cache (see logger.php).
+const HTTP_SIG_MAX_SKEW = 3600;
 
 /**
  * Sign an outgoing HTTP POST request with HTTP Signatures (rsa-sha256).
@@ -53,9 +63,17 @@ function http_sig_sign(string $targetUrl, string $body, array $account): array
 /**
  * Verify an incoming HTTP Signature on a POST request.
  * Returns the remote actor array on success, null on failure.
+ *
+ * $actorFetcher exists so tests can supply key documents without network
+ * access; production callers omit it and get fetch_remote_actor().
  */
-function http_sig_verify(array $requestHeaders, string $method, string $requestPath, string $body): ?array
-{
+function http_sig_verify(
+    array $requestHeaders,
+    string $method,
+    string $requestPath,
+    string $body,
+    ?callable $actorFetcher = null
+): ?array {
     $headers = [];
     foreach ($requestHeaders as $k => $v) {
         $headers[strtolower($k)] = $v;
@@ -65,17 +83,19 @@ function http_sig_verify(array $requestHeaders, string $method, string $requestP
     if (empty($sigHeader))
         return null;
 
-    // Reject stale requests (Date must be within 12 hours)
+    $isPost = strtoupper($method) === 'POST';
+
+    // Date is mandatory — without it there is no replay bound at all.
     $dateStr = $headers['date'] ?? '';
-    if (!empty($dateStr)) {
-        $ts = strtotime($dateStr);
-        if ($ts === false || abs(time() - $ts) > 43200) {
-            return null;
-        }
+    if (empty($dateStr))
+        return null;
+    $ts = strtotime($dateStr);
+    if ($ts === false || abs(time() - $ts) > HTTP_SIG_MAX_SKEW) {
+        return null;
     }
 
     // Enforce Digest on POST
-    if (strtoupper($method) === 'POST' && !isset($headers['digest'])) {
+    if ($isPost && !isset($headers['digest'])) {
         return null;
     }
 
@@ -88,23 +108,41 @@ function http_sig_verify(array $requestHeaders, string $method, string $requestP
     }
 
     $keyId = $params['keyId'] ?? '';
-    $sigHeaders = $params['headers'] ?? 'date';
     $signature = $params['signature'] ?? '';
 
-    if (empty($keyId) || empty($signature))
+    // The covered-header list is attacker-supplied, so there is no safe default:
+    // require it explicitly and check it covers everything that matters.
+    $sigHeaders = strtolower(trim($params['headers'] ?? ''));
+    if ($keyId === '' || $signature === '' || $sigHeaders === '')
         return null;
 
-    // Verify Digest if present
-    if (isset($headers['digest'])) {
-        $expected = 'SHA-256=' . base64_encode(hash('sha256', $body, true));
-        if (!hash_equals($expected, $headers['digest'])) {
+    $covered  = preg_split('/\s+/', $sigHeaders) ?: [];
+    $required = HTTP_SIG_REQUIRED_HEADERS;
+    if ($isPost) {
+        // Binds the verified signature to the request body.
+        $required[] = 'digest';
+    }
+    foreach ($required as $needed) {
+        if (!in_array($needed, $covered, true)) {
             return null;
         }
     }
 
-    // Fetch remote actor to get public key
-    $actor = fetch_remote_actor($keyId);
+    // Verify Digest against the actual body
+    if (isset($headers['digest'])) {
+        if (!http_sig_digest_matches((string) $headers['digest'], $body)) {
+            return null;
+        }
+    }
+
+    // Fetch the key document (SSRF-guarded) and bind it to the actor it claims.
+    $actor = ($actorFetcher ?? 'fetch_remote_actor')($keyId);
+    if (!is_array($actor))
+        return null;
     if ($actor === null)
+        return null;
+
+    if (!http_sig_key_belongs_to_actor($actor, $keyId))
         return null;
 
     $publicKeyPem = $actor['publicKey']['publicKeyPem'] ?? '';
@@ -113,7 +151,7 @@ function http_sig_verify(array $requestHeaders, string $method, string $requestP
 
     // Rebuild signing string
     $signingParts = [];
-    foreach (explode(' ', $sigHeaders) as $hName) {
+    foreach ($covered as $hName) {
         if ($hName === '(request-target)') {
             $signingParts[] = "(request-target): " . strtolower($method) . " {$requestPath}";
         } else {
@@ -137,8 +175,97 @@ function http_sig_verify(array $requestHeaders, string $method, string $requestP
 }
 
 /**
+ * Compare a Digest header against the request body.
+ * The algorithm token is case-insensitive; the base64 payload is not.
+ */
+function http_sig_digest_matches(string $digestHeader, string $body): bool
+{
+    // A peer may send multiple comma-separated digests; accept if a SHA-256 one matches.
+    foreach (explode(',', $digestHeader) as $entry) {
+        $entry = trim($entry);
+        $pos   = strpos($entry, '=');
+        if ($pos === false) {
+            continue;
+        }
+        $algo  = strtolower(trim(substr($entry, 0, $pos)));
+        $value = trim(substr($entry, $pos + 1));
+        if ($algo !== 'sha-256') {
+            continue;
+        }
+        if (hash_equals(base64_encode(hash('sha256', $body, true)), $value)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Ensure the fetched document actually owns the key that signed the request.
+ *
+ * Without this an attacker can host a document claiming any `id` alongside
+ * their own public key, and impersonate any actor on any instance.
+ */
+function http_sig_key_belongs_to_actor(array $actor, string $keyId): bool
+{
+    $actorId = $actor['id'] ?? '';
+    if (!is_string($actorId) || $actorId === '') {
+        return false;
+    }
+
+    // The key must be served from the same origin as the actor it belongs to.
+    if (!url_guard_same_origin($keyId, $actorId)) {
+        return false;
+    }
+
+    $publicKey = $actor['publicKey'] ?? null;
+    if (!is_array($publicKey)) {
+        return false;
+    }
+
+    $keyIdNoFragment = (string) preg_replace('/#.*$/', '', $keyId);
+
+    // publicKey.id, when present, must be the key we were pointed at.
+    $declaredId = $publicKey['id'] ?? '';
+    if (is_string($declaredId) && $declaredId !== '') {
+        $declaredNoFragment = (string) preg_replace('/#.*$/', '', $declaredId);
+        if ($declaredId !== $keyId && $declaredNoFragment !== $keyIdNoFragment) {
+            return false;
+        }
+    }
+
+    // publicKey.owner / controller, when present, must be this actor.
+    foreach (['owner', 'controller'] as $ownerField) {
+        $owner = $publicKey[$ownerField] ?? '';
+        if (is_string($owner) && $owner !== '' && $owner !== $actorId) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+/**
+ * Check that an activity's claimed `actor` matches the signature-verified actor.
+ */
+function http_sig_activity_actor_matches(array $actor, array $activity): bool
+{
+    $claimed = $activity['actor'] ?? null;
+    if (is_array($claimed)) {
+        $claimed = $claimed['id'] ?? null;
+    }
+    // Nothing claimed — the verified identity stands on its own.
+    if (!is_string($claimed) || $claimed === '') {
+        return true;
+    }
+
+    $verified = $actor['id'] ?? '';
+    return is_string($verified) && $verified !== '' && $claimed === $verified;
+}
+
+/**
  * Fetch a remote ActivityPub actor document by URI.
- * Strips #fragment from keyId URIs.
+ * Strips #fragment from keyId URIs. SSRF-guarded: rejects non-public targets
+ * and re-validates every redirect hop.
  */
 function fetch_remote_actor(string $uri): ?array
 {
@@ -146,31 +273,24 @@ function fetch_remote_actor(string $uri): ?array
     $actorUri = (string) preg_replace('/#.*$/', '', $uri);
 
     static $cache = [];
-    if (isset($cache[$actorUri]))
+    if (array_key_exists($actorUri, $cache))
         return $cache[$actorUri];
 
-    $ch = curl_init($actorUri);
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_FOLLOWLOCATION => true,
-        CURLOPT_MAXREDIRS => 3,
-        CURLOPT_TIMEOUT => 10,
-        CURLOPT_HTTPHEADER => [
-            'Accept: application/activity+json, application/ld+json',
-            'User-Agent: ActivityPub-Bot/1.0 (+' . base_url() . ')',
-        ],
-    ]);
+    $result = url_guard_request($actorUri, 'GET', [
+        'Accept: application/activity+json, application/ld+json',
+        'User-Agent: ActivityPub-Bot/1.0 (+' . base_url() . ')',
+    ], null, 10);
 
-    $response = curl_exec($ch);
-    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    unset($ch);
-
-    if ($response === false || $httpCode !== 200)
+    if ($result['status'] !== 200) {
+        $cache[$actorUri] = null;
         return null;
+    }
 
-    $actor = json_decode((string) $response, true);
-    if (!is_array($actor))
+    $actor = json_decode($result['body'], true);
+    if (!is_array($actor)) {
+        $cache[$actorUri] = null;
         return null;
+    }
 
     $cache[$actorUri] = $actor;
     return $actor;

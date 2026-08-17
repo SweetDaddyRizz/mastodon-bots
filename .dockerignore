@@ -1,0 +1,42 @@
+# Keep the image free of local state, tooling, and secrets.
+
+.git
+.gitignore
+.gitmodules
+.github
+
+# Local database and uploaded media live in volumes, never in the image.
+data/
+uploads/media/*
+uploads/avatars/*
+uploads/headers/*
+!uploads/media/.gitkeep
+!uploads/avatars/.gitkeep
+!uploads/headers/.gitkeep
+
+# Development tooling and editor state
+.claude/
+.idea/
+.vscode/
+.ripgreprc
+.editorconfig
+
+# Not needed at runtime
+tests/
+roadmap.md
+*.md
+!README.md
+Dockerfile
+.dockerignore
+docker-compose.yml
+
+# The image serves via Apache; the nginx site config is for bare-metal installs.
+nginx.conf
+
+# Build artefacts and logs
+*.log
+*.bak
+*.orig
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm

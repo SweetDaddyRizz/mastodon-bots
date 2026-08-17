@@ -9,7 +9,7 @@ See it in action: https://bots.ambience.sk/
 ## Technology
 
 - **Pure PHP**, no external dependencies.
-- **Apache server** needed because of **.htaccess rewrite rules**. But these could be easily converted to **NGINX**.
+- **Apache server** out of the box via **.htaccess rewrite rules**. An equivalent **nginx** site config ships as [`nginx.conf`](nginx.conf).
 - **SQLite** used as a database for low friction setup (database = single file).
 
 ## Installation
@@ -17,6 +17,58 @@ See it in action: https://bots.ambience.sk/
 1. Setup a domain/subdomain with SSL certificate, where your ActivityPub (Mastodon compatible) instance will run, e.g. `bots.example.com` or `example.com`.
 2. Download the code or `git clone https://github.com/nekromoff/mastodon-bots` (to the root of domain/subdomain).
 3. Continue to **Setup your first bot** below...
+
+### Apache
+
+Just upload the code and it works.
+
+### nginx
+
+[`nginx.conf`](nginx.conf) reproduces the full routing table *and* the access denials (`lib/`, `data/`, no PHP execution inside `uploads/`). Copy it, adjust `server_name`, `root`, `fastcgi_pass`, and the certificate paths, then:
+
+```bash
+nginx -t && systemctl reload nginx
+```
+
+### Docker
+
+A ready-to-run image (Alpine + Apache + PHP 8.4 + SQLite) is included. `DOMAIN_NAME` is the only required setting:
+
+```bash
+DOMAIN_NAME=bots.example.com docker compose up -d
+```
+
+Or without compose:
+
+```bash
+docker build -t mastodon-bot .
+docker run -d --name mastodon-bot -p 8080:80 \
+  -e DOMAIN_NAME=bots.example.com \
+  -v mastodon-bot-data:/var/www/html/data \
+  -v mastodon-bot-uploads:/var/www/html/uploads \
+  mastodon-bot
+```
+
+The database and uploads live in volumes, so they survive image rebuilds. Migrations run automatically on every start, which also upgrades an existing volume in place. Put TLS in front (reverse proxy or tunnel) and forward `X-Forwarded-Proto` so the app generates `https://` URLs and marks its session cookie `Secure`.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `DOMAIN_NAME` | — | Public hostname the instance federates under (required) |
+| `DISPLAY_TIMEZONE` | `UTC` | Timezone for timestamps shown in the admin UI |
+| `PHP_MEMORY_LIMIT` | `128M` | PHP memory limit |
+| `PHP_UPLOAD_MAX_FILESIZE` | `40M` | Maximum media upload size |
+| `HTTP_PORT` | `8080` | Host port (compose only) |
+
+`DOMAIN_NAME` is baked into actor URIs, activity ids, and HTTP signature key ids. Changing it after the instance has federated will break references remote servers already hold — the bootstrap warns when it detects such a change.
+
+
+### Tests
+
+```bash
+php tests/run.php
+```
+
+Covers HTTP signature verification, SSRF protection, admin XSS escaping, replay protection, timestamp handling, and authentication. See [tests/README.md](tests/README.md).
 
 <img width="1365" height="747" alt="bot dashboard" src="https://github.com/user-attachments/assets/d090e4ad-d9af-4abd-bbcf-a96ad2f0a9d3" />
 

@@ -163,7 +163,7 @@ require BASE_PATH . '/templates/admin/layout.php';
       </div>
       <?php endif; ?>
       <div class="post-meta-line">
-        <?= h(date('M j, Y g:i A', strtotime($p['published_at']))) ?>
+        <?= h(format_datetime($p['published_at'], 'M j, Y g:i A')) ?>
         · <span class="post-visibility"><?= h($p['visibility']) ?></span>
         <?php if (!empty($p['updated_at'])): ?> · edited<?php endif; ?>
       </div>

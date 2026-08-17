@@ -1,0 +1,39 @@
+# Quick deployment.
+#
+#   DOMAIN_NAME=bots.example.com docker compose up -d
+#
+# DOMAIN_NAME must be the public hostname remote instances reach: it is baked
+# into actor URIs, activity ids, and HTTP signature key ids. Put TLS in front
+# (reverse proxy or tunnel) and forward X-Forwarded-Proto so the application
+# generates https:// URLs and marks its session cookie Secure.
+
+services:
+  bot:
+    build: .
+    image: mastodon-bot
+    container_name: mastodon-bot
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-8080}:80"
+    environment:
+      DOMAIN_NAME: "${DOMAIN_NAME:?set DOMAIN_NAME to the public hostname}"
+      DISPLAY_TIMEZONE: "${DISPLAY_TIMEZONE:-UTC}"
+      PHP_MEMORY_LIMIT: "${PHP_MEMORY_LIMIT:-128M}"
+      PHP_UPLOAD_MAX_FILESIZE: "${PHP_UPLOAD_MAX_FILESIZE:-40M}"
+    volumes:
+      - bot-data:/var/www/html/data
+      - bot-uploads:/var/www/html/uploads
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/.well-known/nodeinfo"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    # The application only needs to write to its two volumes.
+    read_only: false
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  bot-data:
+  bot-uploads:

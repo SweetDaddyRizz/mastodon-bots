@@ -57,8 +57,20 @@ function db_migrate(PDO $pdo): void {
 
         try {
             $pdo->exec(file_get_contents($file));
-        } catch (PDOException) {
-            // Tolerate "duplicate column" errors from schema drift
+        } catch (PDOException $e) {
+            // 0000 is the consolidated schema, so on a fresh database the later
+            // incremental migrations legitimately find their columns already
+            // present (and 0005 finds nothing to drop). Those cases are expected
+            // and silent; anything else is a real failure and must not be
+            // recorded as applied.
+            $msg = strtolower($e->getMessage());
+            $benign = str_contains($msg, 'duplicate column')
+                || str_contains($msg, 'already exists')
+                || str_contains($msg, 'no such column')
+                || str_contains($msg, 'no such table');
+            if (!$benign) {
+                throw $e;
+            }
         }
 
         $pdo->prepare("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)")

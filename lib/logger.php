@@ -25,6 +25,38 @@ function log_activity(
     return $id;
 }
 
+/**
+ * Record an inbound activity id and report whether it is new.
+ *
+ * Returns false when this activity has already been processed, which means the
+ * request is a replay and must be ignored. Activities without an id are always
+ * treated as new (there is nothing to deduplicate on).
+ */
+function activity_seen_before(string $activityId): bool {
+    if ($activityId === '') return false;
+
+    try {
+        $stmt = db_run(
+            "INSERT OR IGNORE INTO seen_activities(activity_id) VALUES (?)",
+            [$activityId]
+        );
+    } catch (PDOException) {
+        // Never let replay bookkeeping break delivery.
+        return false;
+    }
+
+    // No row inserted => the id was already present.
+    $isReplay = $stmt->rowCount() === 0;
+
+    $lastPrune = (int)(db_setting('seen_activities_last_prune') ?? 0);
+    if (time() - $lastPrune >= 86400) {
+        db_set_setting('seen_activities_last_prune', (string)time());
+        db_run("DELETE FROM seen_activities WHERE created_at < datetime('now', '-2 days')");
+    }
+
+    return $isReplay;
+}
+
 function update_log_status(int $logId, string $status, string $error = ''): void {
     db_run(
         "UPDATE activities_log

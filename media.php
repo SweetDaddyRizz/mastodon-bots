@@ -11,7 +11,7 @@ if (!admin_is_logged_in()) {
     $pass = $_SERVER['PHP_AUTH_PW']   ?? '';
     $account = $user ? get_account_by_username($user) : null;
 
-    if (!$account || !password_verify($pass, $account['password_hash'])) {
+    if (!verify_account_password($account, $pass)) {
         http_response_code(401);
         header('WWW-Authenticate: Basic realm="ActivityPub Bot"');
         echo json_encode(['error' => 'Authentication required']);
@@ -19,6 +19,8 @@ if (!admin_is_logged_in()) {
     }
     $botId = (int)$account['id'];
 } else {
+    // Session-authenticated uploads are cross-site forgeable without a token.
+    csrf_verify();
     $botId = isset($_POST['bot_id']) ? (int)$_POST['bot_id'] : 0;
     if (!$botId) {
         http_response_code(422);
@@ -41,10 +43,41 @@ if (empty($_FILES['file'])) {
 
 $altText = trim($_POST['alt_text'] ?? '');
 
-// Only allow same-site redirects (must start with /)
-$redirectRaw = trim($_POST['redirect_to'] ?? '');
-$redirectTo  = (str_starts_with($redirectRaw, '/') && !str_starts_with($redirectRaw, '//'))
-    ? $redirectRaw : '';
+/**
+ * Only allow redirects back to this site.
+ *
+ * Accepts either a root-relative path or an absolute URL on our own origin
+ * (admin_url() produces absolute URLs once a domain is configured). Rejects
+ * protocol-relative values — including "/\evil.com", which browsers normalise
+ * to "//evil.com" — and header-splitting attempts.
+ */
+function safe_same_site_redirect(string $candidate): string
+{
+    if ($candidate === '' || str_contains($candidate, "\r") || str_contains($candidate, "\n")) {
+        return '';
+    }
+
+    if (str_starts_with($candidate, '/')) {
+        if (str_starts_with($candidate, '//') || str_starts_with($candidate, '/\\')) {
+            return '';
+        }
+        return $candidate;
+    }
+
+    // Absolute URL: permit only our own origin.
+    $base = parse_url(base_url());
+    $target = parse_url($candidate);
+    if (!is_array($base) || !is_array($target) || empty($target['host']) || empty($base['host'])) {
+        return '';
+    }
+    $sameScheme = strtolower($target['scheme'] ?? '') === strtolower($base['scheme'] ?? '');
+    $sameHost   = strtolower($target['host']) === strtolower($base['host']);
+    $samePort   = ($target['port'] ?? null) === ($base['port'] ?? null);
+
+    return ($sameScheme && $sameHost && $samePort) ? $candidate : '';
+}
+
+$redirectTo = safe_same_site_redirect(trim($_POST['redirect_to'] ?? ''));
 
 try {
     $id  = handle_media_upload($_FILES['file'], $botId, $altText);

@@ -66,31 +66,29 @@ function deliver_to_inbox(string $inboxUrl, string $body, array $account, string
     );
 
     try {
+        // Inbox URLs come from remote input (follower registrations, actor
+        // documents), so they must be validated before we connect.
+        if (url_guard_resolve($inboxUrl) === null) {
+            throw new RuntimeException('Refusing to deliver to non-public inbox URL');
+        }
+
         $headers = http_sig_sign($inboxUrl, $body, $account);
         $curlHeaders = [];
         foreach ($headers as $k => $v) {
             $curlHeaders[] = "{$k}: {$v}";
         }
+        $curlHeaders[] = 'User-Agent: ActivityPub-Bot/1.0 (+' . base_url() . ')';
 
-        $ch = curl_init($inboxUrl);
-        curl_setopt_array($ch, [
-            CURLOPT_POST => true,
-            CURLOPT_POSTFIELDS => $body,
-            CURLOPT_HTTPHEADER => $curlHeaders,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_MAXREDIRS => 3,
-            CURLOPT_TIMEOUT => 15,
-            CURLOPT_USERAGENT => 'ActivityPub-Bot/1.0 (+' . base_url() . ')',
-        ]);
+        // Signed requests are not replayed to redirect targets: a redirect would
+        // invalidate the signature anyway, and following it blindly is an SSRF risk.
+        $result = url_guard_request($inboxUrl, 'POST', $curlHeaders, $body, 15);
 
-        $response = curl_exec($ch);
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $curlError = curl_error($ch);
-        curl_close($ch);
+        $response  = $result['body'];
+        $httpCode  = $result['status'];
+        $curlError = $result['error'] ?? '';
 
-        if (!empty($curlError)) {
-            throw new RuntimeException('cURL error: ' . $curlError);
+        if ($httpCode === 0) {
+            throw new RuntimeException('cURL error: ' . ($curlError !== '' ? $curlError : 'request failed'));
         }
 
         if ($httpCode >= 200 && $httpCode < 300) {

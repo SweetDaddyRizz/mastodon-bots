@@ -124,6 +124,12 @@ if ($botAction === 'edit' && $botId && is_post()) {
         [$displayName, $bio, $pwHash, $discoverable, $indexable, $noindex, $locked, $manuallyApprovesFollowers, $profileFieldsJson, $featuredHashtagsJson, $fediverseCreator, $botId]
     );
 
+    // An upload failure must not be reported as a clean success — the redirect
+    // would otherwise discard $editError entirely.
+    if (!empty($editError)) {
+        redirect(admin_url('bots/' . $botId . '?upload_error=' . rawurlencode(trim($editError))));
+    }
+
     redirect(admin_url('bots/' . $botId . '?updated=1'));
 }
 

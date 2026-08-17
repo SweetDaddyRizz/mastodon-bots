@@ -50,10 +50,63 @@ function new_activity_id(string $username): string {
     return actor_url($username) . '/statuses/' . generate_uuid();
 }
 
+/**
+ * Convert a database timestamp to a Unix timestamp.
+ *
+ * SQLite writes datetime('now') in UTC, but PHP's date.timezone is often set to
+ * a local zone (and strtotime() applies it), which silently shifts every stored
+ * time by the server's UTC offset. Values without an explicit zone are therefore
+ * parsed as UTC; values that carry their own offset (ISO-8601 from remote
+ * servers) are left to be parsed normally.
+ */
+function db_time_unix(?string $datetime): int {
+    if ($datetime === null || trim($datetime) === '') {
+        return time();
+    }
+
+    $value = trim($datetime);
+    $hasZone = (bool) preg_match('/(Z|[+-]\d{2}:?\d{2})$/', $value);
+
+    try {
+        $dt = new DateTimeImmutable($value, $hasZone ? null : new DateTimeZone('UTC'));
+        return $dt->getTimestamp();
+    } catch (Exception) {
+        $ts = strtotime($value);
+        return $ts === false ? time() : $ts;
+    }
+}
+
 function ap_timestamp(?string $datetime = null): string {
-    $ts = $datetime ? strtotime($datetime) : time();
-    if ($ts === false) $ts = time();
+    $ts = $datetime !== null ? db_time_unix($datetime) : time();
     return gmdate('Y-m-d\TH:i:s\Z', $ts);
+}
+
+/**
+ * The timezone used to render timestamps for humans. Defaults to PHP's
+ * configured zone; override with the `display_timezone` setting.
+ */
+function display_timezone(): DateTimeZone {
+    static $tz = null;
+    if ($tz instanceof DateTimeZone) return $tz;
+
+    $name = (string) db_setting('display_timezone', '');
+    if ($name !== '') {
+        try {
+            return $tz = new DateTimeZone($name);
+        } catch (Exception) {
+            // Fall through to the server default.
+        }
+    }
+    return $tz = new DateTimeZone(date_default_timezone_get());
+}
+
+/**
+ * Format a UTC database timestamp for display in the configured local zone.
+ */
+function format_datetime(?string $datetime, string $format = 'M j, Y g:i A'): string {
+    return (new DateTimeImmutable('@' . db_time_unix($datetime)))
+        ->setTimezone(display_timezone())
+        ->format($format);
 }
 
 function wants_activitypub(): bool {
@@ -113,8 +166,33 @@ function visibility_to_addressees(string $visibility, string $username, array $m
     };
 }
 
+/**
+ * Start the session with hardened cookie attributes.
+ *
+ * Every entry point must go through this — a bare session_start() elsewhere
+ * would create the cookie without HttpOnly/SameSite and win the race.
+ */
+function session_boot(): void {
+    if (session_status() !== PHP_SESSION_NONE) {
+        return;
+    }
+
+    // Reject session IDs we never issued, so a planted cookie can't fixate.
+    ini_set('session.use_strict_mode', '1');
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path'     => '/',
+        // Only require HTTPS when the request itself is HTTPS, otherwise local
+        // HTTP development can never log in.
+        'secure'   => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+    session_start();
+}
+
 function csrf_token(): string {
-    if (session_status() === PHP_SESSION_NONE) session_start();
+    session_boot();
     if (empty($_SESSION['csrf_token'])) {
         $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
     }
@@ -122,7 +200,7 @@ function csrf_token(): string {
 }
 
 function csrf_verify(): void {
-    if (session_status() === PHP_SESSION_NONE) session_start();
+    session_boot();
     $token    = $_POST['csrf_token'] ?? '';
     $expected = $_SESSION['csrf_token'] ?? '';
     if (empty($token) || !hash_equals($expected, $token)) {
@@ -130,6 +208,26 @@ function csrf_verify(): void {
         echo 'Invalid CSRF token';
         exit;
     }
+}
+
+/**
+ * Verify a password against an account row that may not exist.
+ *
+ * A missing account still costs a full bcrypt verification against a decoy
+ * hash, so response timing does not reveal whether the username is valid.
+ */
+function verify_account_password(?array $account, string $password): bool {
+    // Decoy hash — a real bcrypt digest of a random string, so verification
+    // against it takes the same time as a genuine check.
+    $decoy = '$2y$12$ucg57bprcP29O1qqAvXarOvvoCFFdmXpWJ2xmg6Vfmj.aRYiCcfj2';
+
+    $hash = (is_array($account) && !empty($account['password_hash']))
+        ? (string) $account['password_hash']
+        : $decoy;
+
+    $ok = password_verify($password, $hash);
+
+    return $account !== null && $ok;
 }
 
 function redirect(string $url): never {
@@ -186,16 +284,18 @@ function fire_webhook(string $event, array $payload): void {
 
     $json = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
-    $ch = curl_init($url);
-    curl_setopt_array($ch, [
-        CURLOPT_POST           => true,
-        CURLOPT_POSTFIELDS     => $json,
-        CURLOPT_HTTPHEADER     => ['Content-Type: application/json'],
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT        => 5,
-        CURLOPT_CONNECTTIMEOUT => 3,
-        CURLOPT_FOLLOWLOCATION => true,
-    ]);
-    curl_exec($ch);
-    curl_close($ch);
+    require_once __DIR__ . '/url_guard.php';
+
+    // The webhook target is admin-configured, so a private/internal receiver can
+    // be legitimate — but it has to be opted into explicitly.
+    $allowPrivate = db_setting('webhook_allow_private', '0') === '1';
+
+    url_guard_request(
+        $url,
+        'POST',
+        ['Content-Type: application/json'],
+        (string) $json,
+        5,
+        $allowPrivate
+    );
 }

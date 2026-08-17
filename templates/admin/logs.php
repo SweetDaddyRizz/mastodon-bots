@@ -68,21 +68,45 @@ require BASE_PATH . '/templates/admin/layout.php';
     }
     $obj = $aj['object'] ?? '';
     $objId = is_array($obj) ? ($obj['id'] ?? '') : (is_string($obj) ? $obj : '');
+    $objId = is_string($objId) ? $objId : '';
     $objType = is_array($obj) ? ($obj['type'] ?? '') : '';
+    $objType = is_string($objType) ? $objType : '';
+
+    // Everything below comes from remote, unauthenticated activity JSON, so each
+    // piece is escaped before it reaches the page. $objLink renders a link only
+    // for real http(s) URLs — anything else is shown as escaped text.
+    $objLink = static function (string $id): string {
+        if ($id === '') return '';
+        if (filter_var($id, FILTER_VALIDATE_URL) && preg_match('#^https?://#i', $id)) {
+            return '<a href="' . h($id) . '" rel="noopener noreferrer nofollow">' . h($id) . '</a>';
+        }
+        return h($id);
+    };
+    $snippet = static function ($raw, int $limit): string {
+        $text = is_string($raw) ? $raw : '';
+        // Decode first, then escape once at the end — decoding after escaping
+        // would re-introduce live markup.
+        $text = html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        return h(mb_substr($text, 0, $limit));
+    };
+    $actorShortHtml = h($actorShort);
+    $objIdHtml = $objLink($objId);
     $summary = match ($type) {
-        'Follow' => $actorShort ? "follow from {$actorShort}" : 'follow',
-        'Accept' => $actorShort ? "accepted by {$actorShort}" : 'accept',
-        'Reject' => $actorShort ? "rejected by {$actorShort}" : 'reject',
-        'Undo' => ($objType ?: (is_array($obj) ? '' : '')) ?
-        'undo ' . strtolower($objType ?: 'action') . ($actorShort ? " by {$actorShort}" : '') :
-        'undo' . ($actorShort ? " by {$actorShort}" : ''),
-        'Create' => 'post: ' . mb_substr(html_entity_decode(strip_tags(is_array($obj) ? ($obj['content'] ?? $obj['summary'] ?? '') : ''), ENT_QUOTES | ENT_HTML5, 'UTF-8'), 0, 120) . ($objId ? ' [<a href="' . $objId . '">' . $objId . '</a>]' : ''),
-        'Update' => 'update: ' . mb_substr(html_entity_decode(strip_tags(is_array($obj) ? ($obj['content'] ?? $obj['summary'] ?? $objId) : $objId), ENT_QUOTES | ENT_HTML5, 'UTF-8'), 0, 100) . ($objId ? ' [<a href="' . $objId . '">' . $objId . '</a>]' : ''),
-        'Delete' => 'delete: <a href="' . $objId . '">' . $objId . '</a>',
-        'Announce' => 'boost: <a href="' . $objId . '">' . $objId . '</a>',
-        'Like' => 'like: <a href="' . $objId . '">' . $objId . '</a>',
-        'Block' => 'block: <a href="' . $objId . '">' . $objId . '</a>',
-        'Move' => 'move → ' . ($aj['target'] ?? ''),
+        'Follow' => $actorShort ? "follow from {$actorShortHtml}" : 'follow',
+        'Accept' => $actorShort ? "accepted by {$actorShortHtml}" : 'accept',
+        'Reject' => $actorShort ? "rejected by {$actorShortHtml}" : 'reject',
+        'Undo' => $objType ?
+        'undo ' . h(strtolower($objType)) . ($actorShort ? " by {$actorShortHtml}" : '') :
+        'undo' . ($actorShort ? " by {$actorShortHtml}" : ''),
+        'Create' => 'post: ' . $snippet(is_array($obj) ? ($obj['content'] ?? $obj['summary'] ?? '') : '', 120)
+        . ($objIdHtml !== '' ? ' [' . $objIdHtml . ']' : ''),
+        'Update' => 'update: ' . $snippet(is_array($obj) ? ($obj['content'] ?? $obj['summary'] ?? $objId) : $objId, 100)
+        . ($objIdHtml !== '' ? ' [' . $objIdHtml . ']' : ''),
+        'Delete' => 'delete: ' . $objIdHtml,
+        'Announce' => 'boost: ' . $objIdHtml,
+        'Like' => 'like: ' . $objIdHtml,
+        'Block' => 'block: ' . $objIdHtml,
+        'Move' => 'move → ' . h(is_string($aj['target'] ?? '') ? (string)($aj['target'] ?? '') : ''),
         default => '',
     };
 ?>
@@ -108,7 +132,7 @@ require BASE_PATH . '/templates/admin/layout.php';
         <?php endif; ?>
       </td>
       <td class="log-target-cell" data-label="Target"><?= h($log['target_inbox'] ?: $log['remote_actor'] ?: '—') ?></td>
-      <td class="log-time-cell" data-label="Time"><?= h(date('M j H:i', strtotime($log['created_at']))) ?></td>
+      <td class="log-time-cell" data-label="Time"><?= h(format_datetime($log['created_at'], 'M j H:i')) ?></td>
       <td data-label="Details">
         <?php if (!empty($log['error'])): ?>
         <button type="button" class="btn btn-secondary btn-sm btn-error" data-toggle-next>⚠ error</button>

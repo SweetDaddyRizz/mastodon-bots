@@ -11,6 +11,7 @@ require BASE_PATH . '/templates/admin/layout.php';
 <?php if (isset($_GET['deleted'])): ?><div class="alert alert-success">Bot deleted.</div><?php endif; ?>
 <?php if (!empty($errors)): ?><div class="alert alert-error"><?= implode('<br>', array_map('h', $errors)) ?></div><?php endif; ?>
 <?php if (!empty($editError)): ?><div class="alert alert-error"><?= h($editError) ?></div><?php endif; ?>
+<?php if (!empty($_GET['upload_error'])): ?><div class="alert alert-error">Bot saved, but an upload failed: <?= h((string)$_GET['upload_error']) ?></div><?php endif; ?>
 
 <?php if ($editBot): ?>
 <div class="section-nav">

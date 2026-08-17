@@ -1,0 +1,48 @@
+# Tests
+
+Regression tests for the security-sensitive parts of the bot. No external
+dependencies — plain PHP, run from the project root.
+
+```bash
+php tests/run.php
+```
+
+Run a subset by substring:
+
+```bash
+php tests/run.php signature
+```
+
+Each file runs in its own PHP process, so static caches, constants, and the
+default timezone stay isolated. Exit status is non-zero if anything fails.
+
+## What is covered
+
+| File | Protects against |
+| --- | --- |
+| `test_http_signature.php` | Actor impersonation via an unbound signing key; unsigned bodies/targets; stale or missing `Date`; forged `activity.actor` |
+| `test_url_guard.php` | SSRF to loopback, private, link-local, and cloud-metadata addresses; DNS rebinding; redirect escapes |
+| `test_log_summary_xss.php` | Stored XSS in the admin activity log from remote activity JSON |
+| `test_replay_protection.php` | Replay of captured signed activities; migration application |
+| `test_timestamps.php` | UTC/local drift that backdated federated `published` times |
+| `test_auth.php` | Admin login brute force; bot username enumeration via response timing |
+| `test_media_redirect.php` | Open redirect and header injection on media upload |
+
+## Conventions
+
+- Tests use IP literals rather than hostnames, so the suite passes offline and
+  never depends on DNS.
+- Database-backed tests call `scratch_app()`, which builds a throwaway SQLite
+  database in a temp directory and removes it at shutdown. The project's own
+  `data/activitypub.sqlite` is never touched.
+- Where logic lives in a template or script rather than a function,
+  `extract_source()` lifts the real code so the test tracks production rather
+  than a copy of it.
+- `test_timestamps.php` deliberately pins a non-UTC zone
+  (`Europe/Bratislava`) to reproduce the conditions of the original bug.
+
+## Assertions
+
+`check($name, $bool, $detail)` and `check_same($name, $expected, $actual)`;
+group related assertions with `test_group($name)` and end the file with
+`test_finish()`.

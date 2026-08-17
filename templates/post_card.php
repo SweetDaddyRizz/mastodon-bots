@@ -20,7 +20,7 @@ $avatar = !empty($post['avatar_path'])
         </a>
         <span class="post-handle">@<?= h($post['username'] ?? '') ?>@<?= h(get_domain()) ?></span>
         <a href="<?= h($_postUrl) ?>" class="post-time">
-          <?= h(date('M j, Y g:i A', strtotime($post['published_at'] ?? 'now'))) ?>
+          <?= h(format_datetime($post['published_at'] ?? null, 'M j, Y g:i A')) ?>
         </a>
       </div>
 

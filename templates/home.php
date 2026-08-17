@@ -82,7 +82,7 @@ require BASE_PATH . '/templates/layout.php';
           <?= h(mb_substr($_plain, 0, 80)) ?><?= mb_strlen($_plain) > 80 ? '…' : '' ?>
         </td>
         <td class="col-time">
-          <?= h(date('M j', strtotime($rp['published_at']))) ?>
+          <?= h(format_datetime($rp['published_at'], 'M j')) ?>
         </td>
       </tr>
       <?php endforeach; ?>

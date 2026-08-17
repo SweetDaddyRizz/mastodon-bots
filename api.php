@@ -76,7 +76,8 @@ function api_authenticate(): array {
     }
 
     $account = get_account_by_username($user);
-    if (!$account || !password_verify($pass, $account['password_hash'])) {
+
+    if (!verify_account_password($account, $pass)) {
         http_response_code(401);
         echo json_encode(['error' => 'Invalid credentials']);
         exit;

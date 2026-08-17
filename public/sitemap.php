@@ -12,7 +12,7 @@ $lastPostMod = $lastPostQuery['last_mod'] ?? '1970-01-01 00:00:00';
 $lastAccountMod = $lastAccountQuery['last_mod'] ?? '1970-01-01 00:00:00';
 
 $maxModStr = max($lastPostMod, $lastAccountMod);
-$maxModTs = strtotime($maxModStr) ?: time();
+$maxModTs = db_time_unix($maxModStr);
 
 // Generate ETag based on last modification and counts to detect changes reliably
 $countPost = db_get("SELECT COUNT(*) as cnt FROM posts WHERE visibility = 'public' AND deleted_at IS NULL")['cnt'] ?? 0;
@@ -55,7 +55,7 @@ $accounts = db_all("SELECT username, created_at FROM accounts WHERE indexable = 
 foreach ($accounts as $acc) {
     echo '  <url>' . PHP_EOL;
     echo '    <loc>' . h(profile_url($acc['username'])) . '</loc>' . PHP_EOL;
-    echo '    <lastmod>' . date('Y-m-d', strtotime($acc['created_at'])) . '</lastmod>' . PHP_EOL;
+    echo '    <lastmod>' . gmdate('Y-m-d', db_time_unix($acc['created_at'])) . '</lastmod>' . PHP_EOL;
     echo '    <changefreq>daily</changefreq>' . PHP_EOL;
     echo '    <priority>0.8</priority>' . PHP_EOL;
     echo '  </url>' . PHP_EOL;
@@ -74,7 +74,7 @@ foreach ($posts as $post) {
     $statusId = basename($post['activity_id']);
     echo '  <url>' . PHP_EOL;
     echo '    <loc>' . h(profile_url($post['username']) . '/' . $statusId) . '</loc>' . PHP_EOL;
-    echo '    <lastmod>' . date('Y-m-d', strtotime($post['last_mod'])) . '</lastmod>' . PHP_EOL;
+    echo '    <lastmod>' . gmdate('Y-m-d', db_time_unix($post['last_mod'])) . '</lastmod>' . PHP_EOL;
     echo '    <changefreq>monthly</changefreq>' . PHP_EOL;
     echo '    <priority>0.5</priority>' . PHP_EOL;
     echo '  </url>' . PHP_EOL;
