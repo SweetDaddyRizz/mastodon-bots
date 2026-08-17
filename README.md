@@ -9,7 +9,7 @@ See it in action: https://bots.ambience.sk/
 ## Technology
 
 - **Pure PHP**, no external dependencies.
-- **Apache server** out of the box via **.htaccess rewrite rules**. An equivalent **nginx** site config ships as [`nginx.conf`](nginx.conf).
+- Apache, nginx or Docker - your choice.
 - **SQLite** used as a database for low friction setup (database = single file).
 
 ## Installation
