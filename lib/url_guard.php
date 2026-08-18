@@ -110,19 +110,26 @@ function url_guard_ip_is_public(string $ip): bool
  */
 function url_guard_apply(CurlHandle $ch, array $guard): void
 {
-    // All vetted IPs go into ONE entry, comma-separated. curl keeps only the
-    // last CURLOPT_RESOLVE entry per host:port, so emitting one entry per IP
-    // would pin the host to whichever address happened to be last (an AAAA
-    // record, on a v4-only box) instead of letting curl try them in turn.
-    $resolve = [
-        $guard['host'] . ':' . $guard['port'] . ':' . implode(',', $guard['ips']),
-    ];
-
     curl_setopt_array($ch, [
-        CURLOPT_RESOLVE        => $resolve,
+        CURLOPT_RESOLVE        => url_guard_pin_entries($guard),
         CURLOPT_FOLLOWLOCATION => false,
         CURLOPT_PROTOCOLS      => CURLPROTO_HTTP | CURLPROTO_HTTPS,
     ]);
+}
+
+/**
+ * Build the CURLOPT_RESOLVE entries that pin a guarded host to its vetted IPs.
+ *
+ * All addresses go into ONE comma-separated entry. curl keeps only the last
+ * entry it is given for a host:port, so emitting one entry per IP would pin a
+ * dual-stack host to whichever address happened to be last — in practice its
+ * AAAA record, which is unreachable from an IPv4-only host and fails every
+ * delivery with "Failed to connect". With a single entry curl tries each
+ * address in turn instead.
+ */
+function url_guard_pin_entries(array $guard): array
+{
+    return [$guard['host'] . ':' . $guard['port'] . ':' . implode(',', $guard['ips'])];
 }
 
 /**

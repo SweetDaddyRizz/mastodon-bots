@@ -61,6 +61,26 @@ check_same('pins the vetted IP', ['8.8.8.8'], $guard['ips']);
 check_same('derives default port', 443, $guard['port']);
 check_same('keeps host', '8.8.8.8', $guard['host']);
 
+test_group('multi-address pinning (dual-stack hosts)');
+// Regression: one CURLOPT_RESOLVE entry per IP made curl keep only the last one
+// for a given host:port, pinning dual-stack hosts to their AAAA record. On a
+// v4-only host every delivery then died with "Failed to connect ... port 443".
+$ch = curl_init('https://dual.example/inbox');
+url_guard_apply($ch, [
+    'host' => 'dual.example',
+    'port' => 443,
+    'ips'  => ['203.0.113.10', '2001:db8::1'],
+]);
+curl_close($ch);
+$pinned = url_guard_pin_entries(['host' => 'dual.example', 'port' => 443, 'ips' => ['203.0.113.10', '2001:db8::1']]);
+check_same('one entry per host:port', 1, count($pinned));
+check_same('all addresses in that entry', 'dual.example:443:203.0.113.10,2001:db8::1', $pinned[0]);
+check_same(
+    'single-address host unchanged',
+    ['solo.example:443:203.0.113.7'],
+    url_guard_pin_entries(['host' => 'solo.example', 'port' => 443, 'ips' => ['203.0.113.7']])
+);
+
 test_group('same-origin comparison (key/actor binding)');
 check('identical origin', url_guard_same_origin('https://a.example/k#main', 'https://a.example/users/bob'));
 check('port-normalised origin', url_guard_same_origin('https://a.example:443/k', 'https://a.example/users/bob'));
