@@ -1,16 +1,32 @@
 <?php
 declare(strict_types=1);
 
-// $adminSegs: ['logs'], ['logs','N'], ['logs','clear'], ['logs','N','clear']
+// $adminSegs: ['logs'], ['logs','N'], ['logs','clear'], ['logs','N','clear'],
+//             ['logs','replay'], ['logs','N','replay']
 $seg1   = $adminSegs[1] ?? '';
 $seg2   = $adminSegs[2] ?? '';
 $botId  = is_numeric($seg1) ? (int)$seg1 : null;
-$logAction = $seg2 === 'clear' ? 'clear' : ($seg1 === 'clear' ? 'clear' : '');
+$action = in_array($seg2, ['clear', 'replay'], true) ? $seg2
+    : (in_array($seg1, ['clear', 'replay'], true) ? $seg1 : '');
 
-if ($logAction === 'clear' && is_post()) {
+$logsUrl = static fn(?int $botId): string => admin_url('logs' . ($botId ? '/' . $botId : ''));
+
+if ($action === 'clear' && is_post()) {
     csrf_verify();
     $cleared = log_clear_all($botId ?: null);
-    redirect(admin_url('logs' . ($botId ? '/' . $botId : '') . '?cleared=' . $cleared));
+    redirect($logsUrl($botId) . '?cleared=' . $cleared);
+}
+
+if ($action === 'replay' && is_post()) {
+    csrf_verify();
+    $hours = (int)($_POST['hours'] ?? 24);
+    $stats = replay_failed_deliveries($hours, $botId ?: null);
+    redirect($logsUrl($botId) . '?' . http_build_query([
+        'replayed'  => $stats['delivered'],
+        'attempted' => $stats['attempted'],
+        'hours'     => $stats['hours'],
+        'remaining' => $stats['remaining'],
+    ]));
 }
 
 $direction = $_GET['direction'] ?? '';

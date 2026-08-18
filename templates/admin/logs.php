@@ -8,6 +8,21 @@ require BASE_PATH . '/templates/admin/layout.php';
 
 <?php if (isset($_GET['cleared'])): ?><div class="alert alert-success">Cleared <?= (int)$_GET['cleared'] ?> log entries.</div><?php endif; ?>
 
+<?php if (isset($_GET['replayed'])):
+  $rpDone = (int)$_GET['replayed'];
+  $rpTried = (int)($_GET['attempted'] ?? 0);
+  $rpHours = (int)($_GET['hours'] ?? 0);
+?>
+<div class="alert <?= $rpDone === $rpTried ? 'alert-success' : 'alert-warning' ?>">
+  Replayed <?= $rpDone ?> of <?= $rpTried ?> failed <?= $rpTried === 1 ? 'delivery' : 'deliveries' ?>
+  from the last <?= $rpHours ?>h.
+  <?php if ($rpTried === 0): ?>Nothing to retry in that period.<?php endif; ?>
+  <?php if (!empty($_GET['remaining'])): ?>
+  More than <?= (int)REPLAY_MAX_ATTEMPTS ?> were queued — run it again to continue.
+  <?php endif; ?>
+</div>
+<?php endif; ?>
+
 <div class="logs-filter-bar">
   <form method="POST" action="<?= h(admin_url('logs' . ($botId ? '/' . $botId : '') . '/clear')) ?>"
         data-confirm="Clear all logs?">
@@ -29,11 +44,25 @@ require BASE_PATH . '/templates/admin/layout.php';
     </select>
     <select class="btn btn-secondary logs-filter-select" id="logs-event-filter">
       <option value="" <?= empty($eventType) ? 'selected' : '' ?>>All event types</option>
-      <?php foreach (['Follow', 'Accept', 'Reject', 'Undo', 'Create', 'Update', 'Delete', 'Announce', 'Like', 'Block', 'Move'] as $et): ?>
+      <?php foreach (['Follow', 'Accept', 'Reject', 'Undo', 'Create', 'Update', 'Delete', 'Announce', 'Like', 'Block', 'Move', 'Replay'] as $et): ?>
       <option value="<?= $et ?>" <?= $eventType === $et ? 'selected' : '' ?>><?= $et ?></option>
       <?php endforeach; ?>
     </select>
   </div>
+
+  <form class="logs-replay" method="POST"
+        action="<?= h(admin_url('logs' . ($botId ? '/' . $botId : '') . '/replay')) ?>"
+        data-confirm="Retry all failed deliveries from the selected period?">
+    <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
+    <select class="btn btn-secondary logs-filter-select" name="hours">
+      <?php foreach ([1, 3, 6, 12, 24, 48, 72] as $hOpt): ?>
+      <option value="<?= $hOpt ?>" <?= $hOpt === 24 ? 'selected' : '' ?>>
+        Last <?= $hOpt ?>h<?= $hOpt === 24 ? ' (1 day)' : ($hOpt === 48 ? ' (2 days)' : ($hOpt === 72 ? ' (3 days)' : '')) ?>
+      </option>
+      <?php endforeach; ?>
+    </select>
+    <button type="submit" class="btn btn-secondary">Replay Failed</button>
+  </form>
 </div>
 
 <?php if (empty($logs)): ?>
@@ -107,6 +136,8 @@ require BASE_PATH . '/templates/admin/layout.php';
         'Like' => 'like: ' . $objIdHtml,
         'Block' => 'block: ' . $objIdHtml,
         'Move' => 'move → ' . h(is_string($aj['target'] ?? '') ? (string)($aj['target'] ?? '') : ''),
+        'Replay' => 'replayed ' . (int)($aj['delivered'] ?? 0) . ' of ' . (int)($aj['attempted'] ?? 0)
+        . ' failed deliveries from the last ' . (int)($aj['hours'] ?? 0) . 'h',
         default => '',
     };
 ?>

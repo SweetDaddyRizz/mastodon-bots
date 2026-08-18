@@ -110,10 +110,13 @@ function url_guard_ip_is_public(string $ip): bool
  */
 function url_guard_apply(CurlHandle $ch, array $guard): void
 {
-    $resolve = [];
-    foreach ($guard['ips'] as $ip) {
-        $resolve[] = $guard['host'] . ':' . $guard['port'] . ':' . $ip;
-    }
+    // All vetted IPs go into ONE entry, comma-separated. curl keeps only the
+    // last CURLOPT_RESOLVE entry per host:port, so emitting one entry per IP
+    // would pin the host to whichever address happened to be last (an AAAA
+    // record, on a v4-only box) instead of letting curl try them in turn.
+    $resolve = [
+        $guard['host'] . ':' . $guard['port'] . ':' . implode(',', $guard['ips']),
+    ];
 
     curl_setopt_array($ch, [
         CURLOPT_RESOLVE        => $resolve,

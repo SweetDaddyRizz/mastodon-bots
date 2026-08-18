@@ -65,6 +65,22 @@ function deliver_to_inbox(string $inboxUrl, string $body, array $account, string
         'pending'
     );
 
+    deliver_body_to_inbox($inboxUrl, $body, $account, $logId);
+}
+
+/**
+ * POST an already-built activity body to one inbox and record the outcome on an
+ * existing log row.
+ *
+ * The body is sent byte-for-byte as given — a retry therefore re-delivers the
+ * original activity untouched, keeping its id and `published` timestamp. Only
+ * the HTTP signature is regenerated, because its Date header must be current or
+ * the receiving server rejects the request as stale.
+ *
+ * Returns true when the inbox accepted the activity.
+ */
+function deliver_body_to_inbox(string $inboxUrl, string $body, array $account, int $logId): bool
+{
     try {
         // Inbox URLs come from remote input (follower registrations, actor
         // documents), so they must be validated before we connect.
@@ -93,11 +109,14 @@ function deliver_to_inbox(string $inboxUrl, string $body, array $account, string
 
         if ($httpCode >= 200 && $httpCode < 300) {
             update_log_status($logId, 'delivered');
-        } else {
-            update_log_status($logId, 'failed', "HTTP {$httpCode}: " . substr((string) $response, 0, 300));
+            return true;
         }
+
+        update_log_status($logId, 'failed', "HTTP {$httpCode}: " . substr((string) $response, 0, 300));
+        return false;
     } catch (Throwable $e) {
         update_log_status($logId, 'failed', $e->getMessage());
+        return false;
     }
 }
 
@@ -131,4 +150,96 @@ function deliver_to_actor(array $activity, array $account, string $targetActorUr
         return;
 
     deliver_to_inbox($inbox, $body, $account, $activity['type'] ?? 'Activity');
+}
+
+/**
+ * Oldest failed outbound delivery that may still be replayed, in hours.
+ * Anything older than this is considered dead and is not offered for retry.
+ */
+const REPLAY_MAX_AGE_HOURS = 72;
+
+/** Safety cap on how many deliveries a single replay run will attempt. */
+const REPLAY_MAX_ATTEMPTS = 500;
+
+/**
+ * Retry every failed outbound delivery from the last $hours hours.
+ *
+ * Each activity is re-sent exactly as it was originally posted — the stored
+ * body goes back out byte-for-byte, so ids and `published` timestamps are
+ * preserved. Results are written back onto the original log rows rather than
+ * appended as new ones; the only row added is a single summary entry recording
+ * what the run covered.
+ *
+ * Returns ['attempted','delivered','failed','skipped','remaining','hours'].
+ */
+function replay_failed_deliveries(int $hours, ?int $accountId = null): array
+{
+    $hours = max(1, min(REPLAY_MAX_AGE_HOURS, $hours));
+
+    $params = ["-{$hours} hours"];
+    $sql = "SELECT id, account_id, target_inbox, activity_json
+            FROM activities_log
+            WHERE direction = 'out'
+              AND status = 'failed'
+              AND target_inbox <> ''
+              AND created_at >= datetime('now', ?)";
+    if ($accountId !== null) {
+        $sql .= " AND account_id = ?";
+        $params[] = $accountId;
+    }
+    // Oldest first, so the timeline is replayed in the order it happened.
+    $sql .= " ORDER BY id ASC LIMIT " . (REPLAY_MAX_ATTEMPTS + 1);
+
+    $rows = db_all($sql, $params);
+
+    $remaining = 0;
+    if (count($rows) > REPLAY_MAX_ATTEMPTS) {
+        $rows      = array_slice($rows, 0, REPLAY_MAX_ATTEMPTS);
+        $remaining = 1; // at least one more waiting; exact count is not worth a second query
+    }
+
+    $stats = ['attempted' => 0, 'delivered' => 0, 'failed' => 0, 'skipped' => 0];
+    $accounts = [];
+
+    foreach ($rows as $row) {
+        $accId = (int) ($row['account_id'] ?? 0);
+        if ($accId === 0) {
+            $stats['skipped']++;
+            continue;
+        }
+
+        if (!array_key_exists($accId, $accounts)) {
+            $accounts[$accId] = get_account_by_id($accId);
+        }
+        $account = $accounts[$accId];
+        // The account was deleted after the activity was logged; nothing left to sign with.
+        if ($account === null) {
+            $stats['skipped']++;
+            continue;
+        }
+
+        $stats['attempted']++;
+        $ok = deliver_body_to_inbox(
+            (string) $row['target_inbox'],
+            (string) $row['activity_json'],
+            $account,
+            (int) $row['id']
+        );
+        $ok ? $stats['delivered']++ : $stats['failed']++;
+    }
+
+    $stats['remaining'] = $remaining;
+    $stats['hours']     = $hours;
+
+    log_activity(
+        $accountId,
+        'out',
+        'Replay',
+        json_encode($stats, JSON_UNESCAPED_SLASHES),
+        '',
+        '',
+        'delivered'
+    );
+
+    return $stats;
 }
