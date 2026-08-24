@@ -17,6 +17,17 @@ if ($_botCount > 0) {
     if (count($_names) < $_botCount) $metaDesc .= '…';
 }
 
+$_ogImage = random_bot_image();
+$headTags  = '<link rel="canonical" href="' . h(base_url() . '/') . '">' . "\n";
+$headTags .= social_meta_tags([
+    'type'        => 'website',
+    'title'       => $pageTitle,
+    'description' => $metaDesc ?? ('ActivityPub-powered bot server on ' . get_domain() . '.'),
+    'url'         => base_url() . '/',
+    'image'       => $_ogImage['url'] ?? null,
+    'image_alt'   => $_ogImage['alt'] ?? null,
+]);
+
 require BASE_PATH . '/templates/layout.php';
 ?>
 

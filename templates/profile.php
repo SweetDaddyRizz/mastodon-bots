@@ -30,6 +30,17 @@ if (!empty($account['bio'])) {
     }
 }
 
+$headTags .= social_meta_tags([
+    'type'        => 'profile',
+    'title'       => $pageTitle,
+    'description' => $metaDesc ?? '',
+    'url'         => profile_url($account['username']),
+    'image'       => $header ?: $avatar,
+    'image_alt'   => ($account['display_name'] ?: $account['username'])
+                     . ($header ? ' header' : ' avatar'),
+    'username'    => $account['username'],
+]);
+
 require BASE_PATH . '/templates/layout.php';
 ?>
 

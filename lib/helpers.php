@@ -275,6 +275,105 @@ function meta_description(string $text, int $limit = 155): string {
     return rtrim(mb_substr($text, 0, $pos !== false ? $pos : $limit)) . '…';
 }
 
+/**
+ * Absolute URL of an account's header image, or null when none is set.
+ */
+function account_header_url(array $account): ?string {
+    return !empty($account['header_path'])
+        ? base_url() . '/uploads/headers/' . $account['header_path']
+        : null;
+}
+
+/**
+ * Absolute URL of an account's avatar image, or null when none is set.
+ */
+function account_avatar_url(array $account): ?string {
+    return !empty($account['avatar_path'])
+        ? base_url() . '/uploads/avatars/' . $account['avatar_path']
+        : null;
+}
+
+/**
+ * Pick a random bot header image for the home page, falling back to a random
+ * avatar so the front page still previews with an image when no bot has a header.
+ */
+function random_bot_image(): ?array {
+    $row = db_get(
+        "SELECT header_path, avatar_path, display_name, username FROM accounts
+         WHERE header_path != '' AND noindex = 0 ORDER BY RANDOM() LIMIT 1"
+    );
+    if ($row) {
+        return ['url' => account_header_url($row), 'alt' => ($row['display_name'] ?: $row['username']) . ' header'];
+    }
+    $row = db_get(
+        "SELECT avatar_path, display_name, username FROM accounts
+         WHERE avatar_path != '' AND noindex = 0 ORDER BY RANDOM() LIMIT 1"
+    );
+    if ($row) {
+        return ['url' => account_avatar_url($row), 'alt' => ($row['display_name'] ?: $row['username']) . ' avatar'];
+    }
+    return null;
+}
+
+/**
+ * Build Open Graph + Twitter Card meta tags.
+ *
+ * Recognised keys: type, title, description, url, image, image_alt, image_width,
+ * image_height, video, video_type, published_time, username.
+ * Returns an HTML fragment intended for $headTags.
+ */
+function social_meta_tags(array $o): string {
+    $tags = [];
+    $add  = function (string $property, ?string $content, string $attr = 'property') use (&$tags): void {
+        // Scrapers treat a meta content attribute as a single line; collapse any
+        // newlines that came from post bodies or bios.
+        $content = $content !== null ? trim(preg_replace('/\s+/u', ' ', $content)) : '';
+        if ($content === '') return;
+        $tags[] = '<meta ' . $attr . '="' . h($property) . '" content="' . h($content) . '">';
+    };
+
+    $type  = $o['type'] ?? 'website';
+    $title = $o['title'] ?? get_domain();
+    $desc  = $o['description'] ?? '';
+    $image = $o['image'] ?? null;
+
+    $add('og:type', $type);
+    $add('og:site_name', get_domain());
+    $add('og:title', $title);
+    $add('og:description', $desc);
+    $add('og:url', $o['url'] ?? null);
+    $add('og:locale', 'en_US');
+
+    if ($image) {
+        $add('og:image', $image);
+        $add('og:image:alt', $o['image_alt'] ?? $title);
+        if (!empty($o['image_width']))  $add('og:image:width', (string)$o['image_width']);
+        if (!empty($o['image_height'])) $add('og:image:height', (string)$o['image_height']);
+    }
+
+    if (!empty($o['video'])) {
+        $add('og:video', $o['video']);
+        $add('og:video:type', $o['video_type'] ?? null);
+    }
+
+    if ($type === 'article' && !empty($o['published_time'])) {
+        $add('article:published_time', $o['published_time']);
+    }
+    if ($type === 'profile' && !empty($o['username'])) {
+        $add('profile:username', $o['username']);
+    }
+
+    $add('twitter:card', $image ? 'summary_large_image' : 'summary', 'name');
+    $add('twitter:title', $title, 'name');
+    $add('twitter:description', $desc, 'name');
+    if ($image) {
+        $add('twitter:image', $image, 'name');
+        $add('twitter:image:alt', $o['image_alt'] ?? $title, 'name');
+    }
+
+    return implode("\n", $tags) . "\n";
+}
+
 function fire_webhook(string $event, array $payload): void {
     $url = db_setting('webhook_url', '');
     if (empty($url)) return;

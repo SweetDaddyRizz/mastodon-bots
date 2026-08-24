@@ -53,6 +53,46 @@ $post['avatar_path'] = $account['avatar_path'];
 
 $pageTitle = ($account['display_name'] ?: $account['username']) . ': ' . mb_substr(html_entity_decode(strip_tags($post['content_html']), ENT_QUOTES | ENT_HTML5, 'UTF-8'), 0, 80);
 $metaDesc  = meta_description($post['content_html']);
+
+// Behind a content warning the preview should reveal the warning, not the post.
+$_sensitive = !empty($post['content_warning']);
+$_ogImage = null;
+$_ogVideo = null;
+if (!$_sensitive) {
+    foreach ($post['attachments'] as $_att) {
+        if ($_ogImage === null && str_starts_with($_att['mime_type'], 'image/')) {
+            $_ogImage = $_att;
+        } elseif ($_ogVideo === null && str_starts_with($_att['mime_type'], 'video/')) {
+            $_ogVideo = $_att;
+        }
+    }
+}
+$_fallbackImage = account_header_url($account) ?? account_avatar_url($account);
+
+$_postUrl = profile_url($username) . '/' . rawurlencode($statusId);
+
+$headTags  = '<link rel="canonical" href="' . h($_postUrl) . '">' . "\n";
+$headTags .= '<link rel="alternate" type="application/activity+json" href="' . h($activityId) . '">' . "\n";
+if (!empty($account['fediverse_creator'])) {
+    $headTags .= '<meta name="fediverse:creator" content="' . h($account['fediverse_creator']) . '">' . "\n";
+}
+$headTags .= social_meta_tags([
+    'type'           => 'article',
+    'title'          => $pageTitle,
+    'description'    => $_sensitive ? meta_description($post['content_warning']) : $metaDesc,
+    'url'            => $_postUrl,
+    'image'          => $_ogImage['file_url'] ?? $_fallbackImage,
+    'image_alt'      => $_ogImage
+        ? ($_ogImage['alt_text'] ?: $pageTitle)
+        : (($account['display_name'] ?: $account['username']) . ' avatar'),
+    'image_width'    => $_ogImage['width']  ?? null,
+    'image_height'   => $_ogImage['height'] ?? null,
+    'video'          => $_ogVideo['file_url'] ?? null,
+    'video_type'     => $_ogVideo['mime_type'] ?? null,
+    'published_time' => ap_timestamp($post['published_at'] ?? null),
+    'username'       => $account['username'],
+]);
+
 require BASE_PATH . '/templates/layout.php';
 
 echo '<div class="back-nav"><a href="' . h(profile_url($username)) . '" class="btn btn-secondary btn-sm">← Back to profile</a></div>';
