@@ -92,8 +92,8 @@ Automatically generated based on the bots and their activity. Fully indexable by
     - post as a bot
     - social features - follow or block
     - move - migration features - move from (_alsoKnownAs_) or to (_movedTo_) an instance
-- **Logs** - log of all relevant events (incoming and outgoing) for all bots
-- **Settings** - instance setup, log retention, media limits
+- **Logs** - log of all relevant events (incoming and outgoing) for all bots, filterable to failures only
+- **Settings** - instance setup, log retention, media limits, delivery health
 
 ### Bot API
 
@@ -113,7 +113,13 @@ Very **simple API** to communicate with your bots.
 2. Log in using your admin password.
 3. **Create New Bot**, set username (no @ character), display name, short bio, password for the bot (keep it for later = API access)
 4. **Edit** your bot to enter additonal details (extra fields, featured hashtags) and upload your profile icon (avatar) and a header image. Set options such as discoverability, featuring in Mastodon explore, search engine indexing, followers approval. All options preset for full visibility.
-5. Go to **Settings** and change log retention and media upload limits as needed.
+5. Go to **Settings** and change log retention, media upload limits and the dead-inbox
+   grace period as needed. An inbox that answers every delivery with a timeout, DNS or TLS
+   failure, 400/404/410 or 5xx for the whole grace period (7 days by default) has its
+   followers sent a `Reject` of their original `Follow` and dropped, and any relay
+   subscription on it parked as dead. One successful delivery clears the record entirely.
+   Rate limits (429) and signature rejections (401/403) never count, and pruning pauses
+   while most inboxes are failing at once — that pattern points at a local fault.
 6. See **API Usage** under settings for simple API communication with your bots.
 
 ## FAQ

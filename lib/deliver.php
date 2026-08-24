@@ -6,6 +6,7 @@ require_once __DIR__ . '/helpers.php';
 require_once __DIR__ . '/http_sig.php';
 require_once __DIR__ . '/logger.php';
 require_once __DIR__ . '/activity.php';
+require_once __DIR__ . '/inbox_health.php';
 
 /**
  * Deliver an activity to all accepted followers of a local account.
@@ -48,12 +49,15 @@ function deliver_to_followers(array $activity, array $account, array $extraInbox
     foreach (array_keys($inboxes) as $inboxUrl) {
         deliver_to_inbox($inboxUrl, $body, $account, $activity['type'] ?? 'Activity');
     }
+
+    // No cron in this project, so housekeeping rides along with real traffic.
+    maybe_prune_dead_inboxes();
 }
 
 /**
  * Deliver an activity JSON body to a single inbox URL, signing with HTTP Signatures.
  */
-function deliver_to_inbox(string $inboxUrl, string $body, array $account, string $activityType): void
+function deliver_to_inbox(string $inboxUrl, string $body, array $account, string $activityType, bool $trackHealth = true): void
 {
     $logId = log_activity(
         (int) $account['id'],
@@ -65,7 +69,7 @@ function deliver_to_inbox(string $inboxUrl, string $body, array $account, string
         'pending'
     );
 
-    deliver_body_to_inbox($inboxUrl, $body, $account, $logId);
+    deliver_body_to_inbox($inboxUrl, $body, $account, $logId, $trackHealth);
 }
 
 /**
@@ -79,7 +83,7 @@ function deliver_to_inbox(string $inboxUrl, string $body, array $account, string
  *
  * Returns true when the inbox accepted the activity.
  */
-function deliver_body_to_inbox(string $inboxUrl, string $body, array $account, int $logId): bool
+function deliver_body_to_inbox(string $inboxUrl, string $body, array $account, int $logId, bool $trackHealth = true): bool
 {
     try {
         // Inbox URLs come from remote input (follower registrations, actor
@@ -109,13 +113,19 @@ function deliver_body_to_inbox(string $inboxUrl, string $body, array $account, i
 
         if ($httpCode >= 200 && $httpCode < 300) {
             update_log_status($logId, 'delivered');
+            if ($trackHealth) record_inbox_success($inboxUrl);
             return true;
         }
 
-        update_log_status($logId, 'failed', "HTTP {$httpCode}: " . substr((string) $response, 0, 300));
+        $error = "HTTP {$httpCode}: " . substr((string) $response, 0, 300);
+        update_log_status($logId, 'failed', $error);
+        if ($trackHealth) record_inbox_failure($inboxUrl, $httpCode, $error);
         return false;
     } catch (Throwable $e) {
         update_log_status($logId, 'failed', $e->getMessage());
+        // Nothing reached the far end: an unresolvable/blocked host, a timeout or
+        // a redirect loop all land here and count the same as a transport failure.
+        if ($trackHealth) record_inbox_failure($inboxUrl, 0, $e->getMessage());
         return false;
     }
 }

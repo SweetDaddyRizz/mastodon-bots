@@ -31,7 +31,8 @@ if ($action === 'replay' && is_post()) {
 
 $direction = $_GET['direction'] ?? '';
 $eventType = $_GET['event_type'] ?? '';
-$logs      = log_get_recent(200, $botId ?: null, $direction, $eventType);
+$failedOnly = !empty($_GET['failed']);
+$logs      = log_get_recent(200, $botId ?: null, $direction, $eventType, $failedOnly);
 $accounts  = get_all_accounts();
 
 require BASE_PATH . '/templates/admin/logs.php';

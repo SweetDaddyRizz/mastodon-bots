@@ -44,10 +44,17 @@ require BASE_PATH . '/templates/admin/layout.php';
     </select>
     <select class="btn btn-secondary logs-filter-select" id="logs-event-filter">
       <option value="" <?= empty($eventType) ? 'selected' : '' ?>>All event types</option>
-      <?php foreach (['Follow', 'Accept', 'Reject', 'Undo', 'Create', 'Update', 'Delete', 'Announce', 'Like', 'Block', 'Move', 'Replay'] as $et): ?>
+      <?php
+      $eventTypes = ['Follow', 'Accept', 'Reject', 'Undo', 'Create', 'Update', 'Delete', 'Announce', 'Like', 'Block', 'Move', 'Replay', 'PruneDeadInboxes'];
+      sort($eventTypes, SORT_NATURAL | SORT_FLAG_CASE);
+      foreach ($eventTypes as $et): ?>
       <option value="<?= $et ?>" <?= $eventType === $et ? 'selected' : '' ?>><?= $et ?></option>
       <?php endforeach; ?>
     </select>
+    <label class="logs-failed-toggle">
+      <input type="checkbox" id="logs-failed-filter" <?= !empty($failedOnly) ? 'checked' : '' ?>>
+      Failures only
+    </label>
   </div>
 
   <form class="logs-replay" method="POST"

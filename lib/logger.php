@@ -100,7 +100,7 @@ function log_clear_all(?int $accountId = null): int {
     return $stmt->rowCount();
 }
 
-function log_get_recent(int $limit = 100, ?int $accountId = null, string $direction = '', string $eventType = ''): array {
+function log_get_recent(int $limit = 100, ?int $accountId = null, string $direction = '', string $eventType = '', bool $failedOnly = false): array {
     $where  = [];
     $params = [];
 
@@ -115,6 +115,9 @@ function log_get_recent(int $limit = 100, ?int $accountId = null, string $direct
     if (!empty($eventType)) {
         $where[]  = "activity_type = ?";
         $params[] = $eventType;
+    }
+    if ($failedOnly) {
+        $where[] = "status = 'failed'";
     }
 
     $sql = "SELECT l.*, a.username

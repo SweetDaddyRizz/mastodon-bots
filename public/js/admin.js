@@ -30,14 +30,16 @@ document.addEventListener('click', function (e) {
     var bot   = document.getElementById('logs-bot-filter').value;
     var dir   = document.getElementById('logs-direction-filter').value;
     var evt   = document.getElementById('logs-event-filter').value;
+    var fail  = document.getElementById('logs-failed-filter');
     var url   = base + (bot ? '/' + bot : '');
     var params = [];
     if (dir) params.push('direction=' + encodeURIComponent(dir));
     if (evt) params.push('event_type=' + encodeURIComponent(evt));
+    if (fail && fail.checked) params.push('failed=1');
     if (params.length) url += '?' + params.join('&');
     window.location.href = url;
   }
-  ['logs-direction-filter', 'logs-bot-filter', 'logs-event-filter'].forEach(function (id) {
+  ['logs-direction-filter', 'logs-bot-filter', 'logs-event-filter', 'logs-failed-filter'].forEach(function (id) {
     var el = document.getElementById(id);
     if (el) el.addEventListener('change', redirect);
   });

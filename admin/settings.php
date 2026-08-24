@@ -2,11 +2,28 @@
 declare(strict_types=1);
 
 require_once LIB_PATH . '/relay.php';
+require_once LIB_PATH . '/inbox_health.php';
 
 $errors  = [];
 $success = '';
 
-if (is_post()) {
+// Manual "prune now", so the admin doesn't have to wait for the daily pass.
+if (is_post() && ($_POST['action'] ?? '') === 'prune_dead') {
+    csrf_verify();
+    $pruned = prune_dead_inboxes();
+    if (!empty($pruned['wave'])) {
+        $errors[] = 'Pruning stood down: most known inboxes are failing at once, '
+            . 'which usually means a local fault rather than dead servers. '
+            . 'Fix delivery first, then prune.';
+    } else {
+        $success = sprintf(
+            'Retired %d follower(s) and %d relay subscription(s) across %d dead inbox(es).',
+            $pruned['followers'],
+            $pruned['relays'],
+            $pruned['inboxes']
+        );
+    }
+} elseif (is_post()) {
     csrf_verify();
 
     $domain      = trim($_POST['domain'] ?? '');
@@ -14,6 +31,7 @@ if (is_post()) {
     $logDays     = (int)($_POST['log_retention_days'] ?? 0);
     $maxMedia    = (int)($_POST['media_max_mb'] ?? 10) * 1048576;
     $webhookUrl  = trim($_POST['webhook_url'] ?? '');
+    $deadDays    = (int)($_POST['dead_inbox_days'] ?? DEAD_INBOX_DEFAULT_DAYS);
     $relayLines  = array_filter(array_map('trim', explode("\n", $_POST['relays'] ?? '')));
     $newPw       = $_POST['admin_password'] ?? '';
     $newPw2      = $_POST['admin_password2'] ?? '';
@@ -24,6 +42,10 @@ if (is_post()) {
     }
 
     if (empty($domain)) $errors[] = 'Domain is required.';
+
+    if ($deadDays < 0 || $deadDays > 365) {
+        $errors[] = 'Dead inbox grace period must be between 0 and 365 days.';
+    }
 
     if (!empty($webhookUrl) && !preg_match('#^https?://#i', $webhookUrl)) {
         $errors[] = 'Webhook URL must start with http:// or https://.';
@@ -41,6 +63,7 @@ if (is_post()) {
         db_set_setting('log_retention_days', (string)$logDays);
         db_set_setting('media_max_bytes', (string)$maxMedia);
         db_set_setting('webhook_url', $webhookUrl);
+        db_set_setting('dead_inbox_days', (string)$deadDays);
         sync_relays($relayLines);
         if (!empty($newPw)) {
             db_set_setting('admin_password_hash', password_hash($newPw, PASSWORD_BCRYPT));
@@ -55,7 +78,11 @@ $settings = [
     'log_retention_days'  => db_setting('log_retention_days', '0'),
     'media_max_mb'        => (int)(db_setting('media_max_bytes', '10485760')) / 1048576,
     'webhook_url'         => db_setting('webhook_url', ''),
+    'dead_inbox_days'     => (string)dead_inbox_days(),
 ];
+
+$failingInboxes = get_failing_inboxes();
+$failureWave    = inbox_failure_wave();
 
 $relayUrls    = get_relay_urls();
 $relayStatus  = get_relay_status_summary();

@@ -26,7 +26,7 @@ function get_relay_urls(): array
 
 /**
  * Get relay status summary per inbox URL.
- * Returns ['url' => ['total' => N, 'accepted' => N, 'pending' => N, 'rejected' => N]]
+ * Returns ['url' => ['total' => N, 'accepted' => N, 'pending' => N, 'rejected' => N, 'dead' => N]]
  */
 function get_relay_status_summary(): array
 {
@@ -37,7 +37,7 @@ function get_relay_status_summary(): array
     foreach ($rows as $r) {
         $url = $r['inbox_url'];
         if (!isset($summary[$url])) {
-            $summary[$url] = ['total' => 0, 'accepted' => 0, 'pending' => 0, 'rejected' => 0];
+            $summary[$url] = ['total' => 0, 'accepted' => 0, 'pending' => 0, 'rejected' => 0, 'dead' => 0];
         }
         $summary[$url][$r['state']] += (int)$r['cnt'];
         $summary[$url]['total'] += (int)$r['cnt'];
@@ -63,6 +63,24 @@ function sync_relays(array $newUrls): void
     // Subscribe all bots to new relays
     foreach ($toAdd as $url) {
         foreach ($accounts as $account) {
+            subscribe_account_to_relay($account, $url);
+        }
+    }
+
+    // Re-saving a relay that was parked as dead is the manual "try again":
+    // its subscription is rebuilt from scratch.
+    foreach (array_intersect($newUrls, $currentUrls) as $url) {
+        $deadRows = db_all(
+            "SELECT account_id FROM relays WHERE inbox_url = ? AND state = 'dead'",
+            [$url]
+        );
+        foreach ($deadRows as $deadRow) {
+            $account = get_account_by_id((int) $deadRow['account_id']);
+            if ($account === null) continue;
+            db_run(
+                "DELETE FROM relays WHERE inbox_url = ? AND account_id = ?",
+                [$url, $account['id']]
+            );
             subscribe_account_to_relay($account, $url);
         }
     }

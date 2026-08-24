@@ -40,6 +40,20 @@ require BASE_PATH . '/templates/admin/layout.php';
     </div>
 
     <div class="form-group">
+      <label>Give up on unreachable servers after (days, 0 = never)</label>
+      <input type="number" name="dead_inbox_days" value="<?= h($settings['dead_inbox_days']) ?>" min="0" max="365" step="1">
+      <small class="form-hint">
+        When an inbox has answered every delivery with a timeout, DNS failure, 404/410 or 5xx
+        for this many days straight, its followers are sent a Reject of their original Follow
+        and dropped, and any relay subscription on it is parked as dead. A single successful
+        delivery clears the record entirely, so the count starts from zero next time.
+        Rate limits (429) and signature rejections (401/403) never count, and pruning stands
+        down altogether while most inboxes are failing at once — that pattern means the fault
+        is here, not out there.
+      </small>
+    </div>
+
+    <div class="form-group">
       <label>Relays (one inbox URL per line)</label>
       <textarea name="relays" rows="4" placeholder="https://relay.toot.io/inbox"><?= h(implode("\n", $relayUrls)) ?></textarea>
       <small class="form-hint">ActivityPub relays for wider federation. Public posts will be sent to accepted relays.</small>
@@ -50,6 +64,8 @@ require BASE_PATH . '/templates/admin/layout.php';
           <code><?= h($url) ?></code> —
 <?php if ($st['accepted'] === $st['total']): ?>
           <span class="badge badge-success"><?= $st['accepted'] ?>/<?= $totalBots ?> bots accepted</span>
+<?php elseif (!empty($st['dead'])): ?>
+          <span class="badge badge-danger"><?= $st['dead'] ?> dead (unreachable — re-save to retry)</span>
 <?php elseif ($st['rejected'] > 0): ?>
           <span class="badge badge-danger"><?= $st['rejected'] ?> rejected</span>
 <?php else: ?>
@@ -74,6 +90,53 @@ require BASE_PATH . '/templates/admin/layout.php';
 
     <button type="submit" class="btn btn-primary">Save Settings</button>
   </form>
+</div>
+
+<div class="card">
+  <h2>Delivery Health</h2>
+<?php if (!empty($failureWave)): ?>
+  <div class="alert alert-warning">
+    Most known inboxes are failing at once. Automatic pruning is paused until that clears —
+    a wave like this normally means a local problem (signing key, clock, outbound network)
+    rather than every server dying at the same time.
+  </div>
+<?php endif; ?>
+<?php if (empty($failingInboxes)): ?>
+  <p class="move-description">Every known inbox accepted its last delivery.</p>
+<?php else: ?>
+  <p class="move-description">
+    Inboxes currently in a failing streak. Those still failing after
+    <?= h($settings['dead_inbox_days']) ?> day(s) are pruned automatically.
+  </p>
+  <table class="table">
+    <thead>
+      <tr><th>Inbox</th><th>Failing since</th><th>Attempts</th><th>Affects</th><th>Last error</th></tr>
+    </thead>
+    <tbody>
+<?php foreach ($failingInboxes as $fi): ?>
+      <tr>
+        <td><code><?= h($fi['inbox_url']) ?></code></td>
+        <td><?= h($fi['first_failure_at']) ?></td>
+        <td><?= (int)$fi['failure_count'] ?></td>
+        <td>
+          <?= (int)$fi['follower_count'] ?> follower(s)<?php if ((int)$fi['relay_count'] > 0): ?>,
+          <?= (int)$fi['relay_count'] ?> relay sub(s)<?php endif; ?>
+        </td>
+        <td><?= h($fi['last_error']) ?></td>
+      </tr>
+<?php endforeach; ?>
+    </tbody>
+  </table>
+<?php endif; ?>
+
+<?php if ((int)$settings['dead_inbox_days'] > 0): ?>
+  <form method="POST" action="<?= h(admin_url('settings')) ?>"
+        onsubmit="return confirm('Retire followers and relay subscriptions on every inbox that has been failing for the full grace period?');">
+    <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
+    <input type="hidden" name="action" value="prune_dead">
+    <button type="submit" class="btn btn-secondary">Prune dead inboxes now</button>
+  </form>
+<?php endif; ?>
 </div>
 
 <div class="card">
