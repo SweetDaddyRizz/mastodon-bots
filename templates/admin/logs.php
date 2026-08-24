@@ -169,7 +169,12 @@ require BASE_PATH . '/templates/admin/layout.php';
         <span class="badge badge-warning"><?= h($log['status']) ?></span>
         <?php endif; ?>
       </td>
-      <td class="log-target-cell" data-label="Target"><?= h($log['target_inbox'] ?: $log['remote_actor'] ?: '—') ?></td>
+      <td class="log-target-cell" data-label="Target"><?php
+        // Same treatment as object ids: a link only for real http(s) URLs,
+        // escaped text for anything else.
+        $target = (string)($log['target_inbox'] ?: $log['remote_actor'] ?: '');
+        echo $target === '' ? '—' : $objLink($target);
+      ?></td>
       <td class="log-time-cell" data-label="Time"><?= h(format_datetime($log['created_at'], 'M j H:i')) ?></td>
       <td data-label="Details">
         <?php if (!empty($log['error'])): ?>

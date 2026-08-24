@@ -119,4 +119,50 @@ foreach ([
     check($label, residual_markup($summary) === [], $summary);
 }
 
+test_group('the target column is escaped and linked the same way');
+// Lifted from the template like the summary block above, so this tracks the
+// real cell rather than a copy of it.
+$targetCode = extract_source(
+    'templates/admin/logs.php',
+    '// Same treatment as object ids',
+    '?></td>'
+);
+
+/**
+ * Run the template's target-cell code over one crafted log row. $objLink comes
+ * from the summary block, which the cell relies on.
+ */
+function render_target(string $summaryCode, string $targetCode, string $targetInbox, string $remoteActor): string {
+    $log = [
+        'activity_json' => '{}',
+        'activity_type' => 'Create',
+        'target_inbox'  => $targetInbox,
+        'remote_actor'  => $remoteActor,
+    ];
+    $summary = '';
+    eval($summaryCode);
+    ob_start();
+    eval($targetCode);
+    return (string) ob_get_clean();
+}
+
+$cell = render_target($summaryCode, $targetCode, $SCRIPT, '');
+check('hostile target_inbox is not live markup', residual_markup($cell) === [], $cell);
+
+$cell = render_target($summaryCode, $targetCode, '', $SCRIPT);
+check('hostile remote_actor is not live markup', residual_markup($cell) === [], $cell);
+
+$cell = render_target($summaryCode, $targetCode, 'javascript:alert(1)', '');
+check('no javascript: href in target', !preg_match('/href\s*=\s*"javascript:/i', $cell), $cell);
+
+$cell = render_target($summaryCode, $targetCode, 'https://mastodon.social/inbox', '');
+check('a real inbox URL becomes an anchor', str_contains($cell, '<a href="https://mastodon.social/inbox"'), $cell);
+check('with rel protections', str_contains($cell, 'rel="noopener noreferrer nofollow"'), $cell);
+
+$cell = render_target($summaryCode, $targetCode, '', '');
+check_same('an empty target still shows a dash', '—', $cell);
+
+$cell = render_target($summaryCode, $targetCode, '', 'https://mastodon.social/users/bob');
+check('remote_actor is used when there is no inbox', str_contains($cell, 'href="https://mastodon.social/users/bob"'), $cell);
+
 test_finish();
