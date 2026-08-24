@@ -141,9 +141,9 @@ function get_failing_inboxes(int $limit = 100): array
  * an inbox that has ignored us for a week.
  *
  * Relays subscribed to a dead inbox get the same treatment: an Undo of their
- * Follow, then the subscription is parked as 'dead' so public posts stop being
- * sent there. The row is kept rather than deleted so the relay stays visible in
- * settings — re-saving the relay list resubscribes it.
+ * Follow, then the subscription is deleted, so public posts stop being sent
+ * there and the relay disappears from the settings list. Adding the URL back
+ * resubscribes it from scratch.
  *
  * Returns ['inboxes','followers','relays','skipped','days','wave'].
  */
@@ -263,7 +263,7 @@ function prune_dead_inboxes(?int $accountId = null): array
         $relaySql = "SELECT r.*, a.username, a.private_key, a.public_key
                      FROM relays r
                      JOIN accounts a ON a.id = r.account_id
-                     WHERE r.inbox_url = ? AND r.state <> 'dead'";
+                     WHERE r.inbox_url = ?";
         if ($accountId !== null) {
             $relaySql .= " AND r.account_id = ?";
             $relayParams[] = $accountId;
@@ -276,13 +276,17 @@ function prune_dead_inboxes(?int $accountId = null): array
                 'private_key' => $relay['private_key'],
                 'public_key'  => $relay['public_key'],
             ];
-            $undo = build_relay_unfollow($relayAccount, (string) $relay['follow_activity_id']);
-            $body = json_encode($undo, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-            if ($body !== false) {
-                deliver_to_inbox($inbox, $body, $relayAccount, 'Undo', false);
+            // Rows an older build already parked as 'dead' have had their Undo
+            // sent; they are here only to be cleared out.
+            if ((string) $relay['state'] !== 'dead') {
+                $undo = build_relay_unfollow($relayAccount, (string) $relay['follow_activity_id']);
+                $body = json_encode($undo, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+                if ($body !== false) {
+                    deliver_to_inbox($inbox, $body, $relayAccount, 'Undo', false);
+                }
             }
 
-            db_run("UPDATE relays SET state = 'dead' WHERE id = ?", [$relay['id']]);
+            db_run("DELETE FROM relays WHERE id = ?", [$relay['id']]);
 
             log_activity(
                 (int) $relay['account_id'],
@@ -312,7 +316,7 @@ function prune_dead_inboxes(?int $accountId = null): array
             "SELECT
                 (SELECT COUNT(*) FROM followers
                   WHERE CASE WHEN shared_inbox <> '' THEN shared_inbox ELSE follower_inbox END = ?)
-              + (SELECT COUNT(*) FROM relays WHERE inbox_url = ? AND state <> 'dead') AS c",
+              + (SELECT COUNT(*) FROM relays WHERE inbox_url = ?) AS c",
             [$inbox, $inbox]
         );
         if ((int)($left['c'] ?? 0) === 0) {

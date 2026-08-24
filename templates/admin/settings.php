@@ -43,13 +43,11 @@ require BASE_PATH . '/templates/admin/layout.php';
       <label>Give up on unreachable servers after (days, 0 = never)</label>
       <input type="number" name="dead_inbox_days" value="<?= h($settings['dead_inbox_days']) ?>" min="0" max="365" step="1">
       <small class="form-hint">
-        When an inbox has answered every delivery with a timeout, DNS failure, 404/410 or 5xx
-        for this many days straight, its followers are sent a Reject of their original Follow
-        and dropped, and any relay subscription on it is parked as dead. A single successful
-        delivery clears the record entirely, so the count starts from zero next time.
-        Rate limits (429) and signature rejections (401/403) never count, and pruning stands
-        down altogether while most inboxes are failing at once — that pattern means the fault
-        is here, not out there.
+        When an inbox (node/server) has repeatedly answered every delivery with a timeout,
+        DNS failure, 404/410 or 5xx for this many days, its followers are sent a Reject of
+        their original Follow. The followers are dropped and any dead relays deleted.
+        A single successful delivery clears the record entirely. Rate limits (429) and
+        signature rejections (401/403) do not count.
       </small>
     </div>
 
@@ -65,7 +63,7 @@ require BASE_PATH . '/templates/admin/layout.php';
 <?php if ($st['accepted'] === $st['total']): ?>
           <span class="badge badge-success"><?= $st['accepted'] ?>/<?= $totalBots ?> bots accepted</span>
 <?php elseif (!empty($st['dead'])): ?>
-          <span class="badge badge-danger"><?= $st['dead'] ?> dead (unreachable — re-save to retry)</span>
+          <span class="badge badge-danger"><?= $st['dead'] ?> dead (unreachable — re-save to resubscribe)</span>
 <?php elseif ($st['rejected'] > 0): ?>
           <span class="badge badge-danger"><?= $st['rejected'] ?> rejected</span>
 <?php else: ?>

@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 /**
  * An inbox that never answers is eventually given up on: its followers are
- * dropped and its relay subscriptions are parked as dead.
+ * dropped and its relay subscriptions deleted.
  *
  * Runs against a real SQLite database in a scratch directory. Delivery itself is
  * not exercised — only the bookkeeping that decides when a server is dead.
@@ -127,8 +127,11 @@ check_same(
     (string)($left[0]['follower_uri'] ?? '')
 );
 
-$relay = db_get("SELECT state FROM relays WHERE inbox_url = ?", [$inbox]);
-check_same('relay parked as dead, not deleted', 'dead', (string)($relay['state'] ?? ''));
+check_same(
+    'the relay subscription on the dead inbox is deleted',
+    0,
+    count(db_all("SELECT id FROM relays WHERE inbox_url = ?", [$inbox]))
+);
 
 check(
     'health row cleared once nothing points at the inbox',

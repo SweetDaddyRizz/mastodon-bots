@@ -67,20 +67,20 @@ function sync_relays(array $newUrls): void
         }
     }
 
-    // Re-saving a relay that was parked as dead is the manual "try again":
-    // its subscription is rebuilt from scratch.
+    // Re-saving a relay is the manual "try again" for bots that lost their
+    // subscription — either pruned as dead, or parked as 'dead' by an older
+    // build. Both are rebuilt from scratch.
     foreach (array_intersect($newUrls, $currentUrls) as $url) {
-        $deadRows = db_all(
-            "SELECT account_id FROM relays WHERE inbox_url = ? AND state = 'dead'",
-            [$url]
+        db_run("DELETE FROM relays WHERE inbox_url = ? AND state = 'dead'", [$url]);
+
+        $subscribed = array_column(
+            db_all("SELECT account_id FROM relays WHERE inbox_url = ?", [$url]),
+            'account_id'
         );
-        foreach ($deadRows as $deadRow) {
-            $account = get_account_by_id((int) $deadRow['account_id']);
-            if ($account === null) continue;
-            db_run(
-                "DELETE FROM relays WHERE inbox_url = ? AND account_id = ?",
-                [$url, $account['id']]
-            );
+        $subscribed = array_map('intval', $subscribed);
+
+        foreach ($accounts as $account) {
+            if (in_array((int) $account['id'], $subscribed, true)) continue;
             subscribe_account_to_relay($account, $url);
         }
     }
