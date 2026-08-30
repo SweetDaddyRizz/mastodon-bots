@@ -222,6 +222,27 @@ function build_update(array $note, array $account): array {
     ];
 }
 
+/**
+ * Profile changes only reach remote servers if we announce them: Mastodon
+ * re-runs its rel="me" link verification when it processes an actor Update,
+ * whereas an unannounced edit waits for its next stale-account refetch.
+ */
+function build_actor_update(array $account): array {
+    $actor = build_actor($account);
+    unset($actor['@context']);
+
+    return [
+        '@context'  => AP_CONTEXT,
+        'id'        => actor_url($account['username']) . '#update/' . time(),
+        'type'      => 'Update',
+        'actor'     => actor_url($account['username']),
+        'published' => ap_timestamp(),
+        'to'        => [AP_PUBLIC],
+        'cc'        => [followers_url($account['username'])],
+        'object'    => $actor,
+    ];
+}
+
 function build_delete(string $postActivityId, array $account): array {
     return [
         '@context' => AP_CONTEXT,
