@@ -132,7 +132,9 @@ require BASE_PATH . '/templates/admin/layout.php';
         onsubmit="return confirm('Retire followers and relay subscriptions on every inbox that has been failing for the full grace period?');">
     <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
     <input type="hidden" name="action" value="prune_dead">
-    <button type="submit" class="btn btn-secondary">Prune dead inboxes now</button>
+    <button type="submit" class="btn btn-secondary">
+      Prune dead inboxes now (failing longer than <?= h($settings['dead_inbox_days']) ?> day(s))
+    </button>
   </form>
 <?php endif; ?>
 </div>
