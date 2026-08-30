@@ -124,6 +124,14 @@ if ($botAction === 'edit' && $botId && is_post()) {
         [$displayName, $bio, $pwHash, $discoverable, $indexable, $noindex, $locked, $manuallyApprovesFollowers, $profileFieldsJson, $featuredHashtagsJson, $fediverseCreator, $botId]
     );
 
+    // Announce the edited profile so remote servers pick it up now instead of
+    // on their next stale-account refetch. Re-read the row: the avatar and
+    // header uploads above wrote straight to the DB.
+    $updatedBot = get_account_by_id($botId);
+    if ($updatedBot) {
+        deliver_to_followers(build_actor_update($updatedBot), $updatedBot);
+    }
+
     // An upload failure must not be reported as a clean success — the redirect
     // would otherwise discard $editError entirely.
     if (!empty($editError)) {
