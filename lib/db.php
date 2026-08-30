@@ -19,6 +19,9 @@ function db(): PDO {
     ]);
 
     $pdo->exec("PRAGMA journal_mode = WAL");
+    // bin/queue.php writes concurrently with web requests; without a busy
+    // timeout either side throws SQLITE_BUSY instead of waiting its turn.
+    $pdo->exec("PRAGMA busy_timeout = 5000");
     $pdo->exec("PRAGMA foreign_keys = ON");
     $pdo->exec("PRAGMA synchronous = NORMAL");
 

@@ -46,12 +46,44 @@ function deliver_to_followers(array $activity, array $account, array $extraInbox
     if ($body === false)
         return;
 
+    // Fan-out is queued rather than sent inline: one slow inbox would otherwise
+    // hold the whole request open for its full timeout, and a failure would wait
+    // for a manual replay. Single-target deliveries (Accept, Reject, Follow,
+    // relay operations) stay synchronous — the caller wants the outcome now.
+    $type = $activity['type'] ?? 'Activity';
     foreach (array_keys($inboxes) as $inboxUrl) {
-        deliver_to_inbox($inboxUrl, $body, $account, $activity['type'] ?? 'Activity');
+        queue_delivery($inboxUrl, $body, $account, $type);
     }
 
     // No cron in this project, so housekeeping rides along with real traffic.
     maybe_prune_dead_inboxes();
+}
+
+/**
+ * Record one queued delivery, along with the activities_log row the drainer
+ * will write its outcome onto.
+ *
+ * The log row is created here, at the moment the activity happened, so the
+ * Logs page shows queued work as `pending` immediately instead of only once
+ * the drainer picks it up.
+ */
+function queue_delivery(string $inboxUrl, string $body, array $account, string $activityType): void
+{
+    $logId = log_activity(
+        (int) $account['id'],
+        'out',
+        $activityType,
+        $body,
+        '',
+        $inboxUrl,
+        'pending'
+    );
+
+    db_run(
+        "INSERT INTO delivery_queue (account_id, log_id, inbox, activity_type, body)
+         VALUES (?, ?, ?, ?, ?)",
+        [(int) $account['id'], $logId, $inboxUrl, $activityType, $body]
+    );
 }
 
 /**
@@ -250,6 +282,128 @@ function replay_failed_deliveries(int $hours, ?int $accountId = null): array
         '',
         'delivered'
     );
+
+    return $stats;
+}
+
+/**
+ * Backoff schedule, in minutes, indexed by the number of attempts already made.
+ * The last entry repeats until QUEUE_MAX_AGE_HOURS retires the row.
+ */
+const QUEUE_BACKOFF_MINUTES = [1, 5, 30, 120, 360];
+
+/**
+ * How long a queued delivery keeps being retried before it is given up on.
+ * Shorter than REPLAY_MAX_AGE_HOURS: a day of automatic retries is enough to
+ * ride out a restart or a brief outage, and anything still failing after that
+ * remains available to a manual replay from the Logs page.
+ */
+const QUEUE_MAX_AGE_HOURS = 24;
+
+/** Rows claimed by a run that died are handed back after this many minutes. */
+const QUEUE_CLAIM_TIMEOUT_MINUTES = 30;
+
+/** Deliveries attempted per drain run. */
+const QUEUE_BATCH_SIZE = 200;
+
+/** How many drain runs may work the queue at the same time, by default. */
+const QUEUE_DEFAULT_WORKERS = 3;
+
+/** Hard ceiling on concurrent drain runs, whatever the setting says. */
+const QUEUE_MAX_WORKERS = 16;
+
+/**
+ * Concurrent drain runs allowed. A run that finds every slot taken exits
+ * instead of waiting, so a long-running batch never delays the next minute's
+ * work — it just caps how much of it happens at once.
+ */
+function queue_max_workers(): int
+{
+    $n = (int) (db_setting('queue_max_workers') ?? QUEUE_DEFAULT_WORKERS);
+    return max(1, min(QUEUE_MAX_WORKERS, $n));
+}
+
+/**
+ * Deliver one batch of due queue rows.
+ *
+ * Rows are claimed in a single statement, then delivered one at a time with no
+ * transaction open — an HTTP round trip must never be made while holding a
+ * write lock on the database.
+ *
+ * Returns ['claimed','delivered','failed','expired'].
+ */
+function drain_delivery_queue(int $limit = QUEUE_BATCH_SIZE): array
+{
+    $stats = ['claimed' => 0, 'delivered' => 0, 'failed' => 0, 'expired' => 0];
+
+    // Hand back rows whose claiming run died before it could finish them.
+    db_run(
+        "UPDATE delivery_queue SET claimed_at = NULL
+         WHERE claimed_at IS NOT NULL
+           AND claimed_at < datetime('now', ?)",
+        ['-' . QUEUE_CLAIM_TIMEOUT_MINUTES . ' minutes']
+    );
+
+    // Give up on anything that has been retried past the replay window; the
+    // activities_log row is already marked failed, so the history is kept.
+    $stats['expired'] = db_run(
+        "DELETE FROM delivery_queue WHERE created_at < datetime('now', ?)",
+        ['-' . QUEUE_MAX_AGE_HOURS . ' hours']
+    )->rowCount();
+
+    $claim = 'drain-' . getmypid() . '-' . time();
+    db_run(
+        "UPDATE delivery_queue
+         SET claimed_at = datetime('now'), claim_token = ?
+         WHERE id IN (
+             SELECT id FROM delivery_queue
+             WHERE claimed_at IS NULL AND next_attempt_at <= datetime('now')
+             ORDER BY id ASC LIMIT " . max(1, $limit) . "
+         )",
+        [$claim]
+    );
+
+    $rows = db_all("SELECT * FROM delivery_queue WHERE claim_token = ? ORDER BY id ASC", [$claim]);
+    $stats['claimed'] = count($rows);
+
+    $accounts = [];
+    foreach ($rows as $row) {
+        $accId = (int) $row['account_id'];
+        if (!array_key_exists($accId, $accounts)) {
+            $accounts[$accId] = get_account_by_id($accId);
+        }
+        // The account was deleted after the activity was queued; nothing left
+        // to sign the request with.
+        if ($accounts[$accId] === null) {
+            db_run("DELETE FROM delivery_queue WHERE id = ?", [(int) $row['id']]);
+            $stats['expired']++;
+            continue;
+        }
+
+        $ok = deliver_body_to_inbox(
+            (string) $row['inbox'],
+            (string) $row['body'],
+            $accounts[$accId],
+            (int) $row['log_id']
+        );
+
+        if ($ok) {
+            db_run("DELETE FROM delivery_queue WHERE id = ?", [(int) $row['id']]);
+            $stats['delivered']++;
+            continue;
+        }
+
+        $attempts = (int) $row['attempts'] + 1;
+        $wait     = QUEUE_BACKOFF_MINUTES[min($attempts - 1, count(QUEUE_BACKOFF_MINUTES) - 1)];
+        db_run(
+            "UPDATE delivery_queue
+             SET attempts = ?, claimed_at = NULL, claim_token = NULL,
+                 next_attempt_at = datetime('now', ?)
+             WHERE id = ?",
+            [$attempts, '+' . $wait . ' minutes', (int) $row['id']]
+        );
+        $stats['failed']++;
+    }
 
     return $stats;
 }

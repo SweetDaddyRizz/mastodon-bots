@@ -40,6 +40,17 @@ require BASE_PATH . '/templates/admin/layout.php';
     </div>
 
     <div class="form-group">
+      <label>Parallel delivery workers</label>
+      <input type="number" name="queue_max_workers" value="<?= h($settings['queue_max_workers']) ?>" min="1" max="<?= QUEUE_MAX_WORKERS ?>" step="1">
+      <small class="form-hint">
+        How many <code>bin/queue.php</code> runs may deliver at the same time. Each run takes
+        the oldest queued deliveries first, so the queue stays first-in, first-out however many
+        run at once. A run that finds every worker busy exits immediately, so a slow batch never
+        delays the next minute&rsquo;s deliveries.
+      </small>
+    </div>
+
+    <div class="form-group">
       <label>Give up on unreachable servers after (days, 0 = never)</label>
       <input type="number" name="dead_inbox_days" value="<?= h($settings['dead_inbox_days']) ?>" min="0" max="365" step="1">
       <small class="form-hint">

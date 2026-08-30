@@ -48,5 +48,17 @@ if [ -n "${DOMAIN_NAME:-}" ]; then
     printf 'ServerName %s\n' "$DOMAIN_NAME" > /etc/apache2/conf.d/servername.conf
 fi
 
+# --- delivery queue drainer ---------------------------------------------------
+# No cron in the image, so the drainer runs as a background loop for as long as
+# the container lives. It exits immediately when the queue is empty, and its
+# lock slots cap how many runs overlap (Settings: parallel delivery workers).
+
+(
+    while true; do
+        sleep 60
+        su -s /bin/sh apache -c "cd '$APP_DIR' && php bin/queue.php" || true
+    done
+) &
+
 log "starting: $*"
 exec "$@"

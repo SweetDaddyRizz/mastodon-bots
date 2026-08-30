@@ -32,6 +32,7 @@ if (is_post() && ($_POST['action'] ?? '') === 'prune_dead') {
     $maxMedia    = (int)($_POST['media_max_mb'] ?? 10) * 1048576;
     $webhookUrl  = trim($_POST['webhook_url'] ?? '');
     $deadDays    = (int)($_POST['dead_inbox_days'] ?? DEAD_INBOX_DEFAULT_DAYS);
+    $queueWorkers = (int)($_POST['queue_max_workers'] ?? QUEUE_DEFAULT_WORKERS);
     $relayLines  = array_filter(array_map('trim', explode("\n", $_POST['relays'] ?? '')));
     $newPw       = $_POST['admin_password'] ?? '';
     $newPw2      = $_POST['admin_password2'] ?? '';
@@ -45,6 +46,10 @@ if (is_post() && ($_POST['action'] ?? '') === 'prune_dead') {
 
     if ($deadDays < 0 || $deadDays > 365) {
         $errors[] = 'Dead inbox grace period must be between 0 and 365 days.';
+    }
+
+    if ($queueWorkers < 1 || $queueWorkers > QUEUE_MAX_WORKERS) {
+        $errors[] = 'Delivery workers must be between 1 and ' . QUEUE_MAX_WORKERS . '.';
     }
 
     if (!empty($webhookUrl) && !preg_match('#^https?://#i', $webhookUrl)) {
@@ -64,6 +69,7 @@ if (is_post() && ($_POST['action'] ?? '') === 'prune_dead') {
         db_set_setting('media_max_bytes', (string)$maxMedia);
         db_set_setting('webhook_url', $webhookUrl);
         db_set_setting('dead_inbox_days', (string)$deadDays);
+        db_set_setting('queue_max_workers', (string)$queueWorkers);
         sync_relays($relayLines);
         if (!empty($newPw)) {
             db_set_setting('admin_password_hash', password_hash($newPw, PASSWORD_BCRYPT));
@@ -79,6 +85,7 @@ $settings = [
     'media_max_mb'        => (int)(db_setting('media_max_bytes', '10485760')) / 1048576,
     'webhook_url'         => db_setting('webhook_url', ''),
     'dead_inbox_days'     => (string)dead_inbox_days(),
+    'queue_max_workers'   => (string)queue_max_workers(),
 ];
 
 $failingInboxes = get_failing_inboxes();
