@@ -86,6 +86,7 @@ $settings = [
     'webhook_url'         => db_setting('webhook_url', ''),
     'dead_inbox_days'     => (string)dead_inbox_days(),
     'queue_max_workers'   => (string)queue_max_workers(),
+    'cron_queue_url'      => cron_queue_url(),
 ];
 
 $failingInboxes = get_failing_inboxes();

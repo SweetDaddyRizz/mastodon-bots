@@ -70,6 +70,8 @@ Deliveries to followers are queued and drained once a minute; add:
 * * * * * php /path/to/bin/queue.php
 ```
 
+No shell access? Point a web cron service at the **Web cron URL** shown in admin Settings (`/cron/queue?key=…`) once a minute instead — same work, and the key is secret.
+
 Runs may overlap — up to **Parallel delivery workers** (Settings, default 3) at a time, each taking the oldest queued deliveries first, so the queue stays FIFO and a slow batch never delays the next minute. Without the cron entry nothing reaches followers. Failed deliveries retry with backoff (1m, 5m, 30m, 2h, 6h) and are given up on after 24h — they stay replayable from the admin Logs page. Single-target activities (Accept, Reject, Follow, relay operations) are sent immediately, not queued. Docker runs the drainer itself; no cron entry needed.
 
 ### Tests

@@ -11,6 +11,9 @@ declare(strict_types=1);
  * web request open. Single-target deliveries — Accept, Reject, Follow, relay
  * operations — are still sent inline by the request that triggers them.
  *
+ * On hosting without shell access, use the web cron URL shown in admin
+ * Settings instead; it does exactly the same work.
+ *
  * Runs may overlap: each takes one of `queue_max_workers` lock slots, so a
  * batch that outlasts its minute never blocks the next run — it only uses up a
  * slot. Rows are claimed atomically, so parallel workers never share a row.
@@ -25,23 +28,9 @@ if (PHP_SAPI !== 'cli') {
 define('BASE_PATH', dirname(__DIR__));
 require_once BASE_PATH . '/lib/deliver.php';
 
-$lock = null;
-for ($slot = 1, $slots = queue_max_workers(); $slot <= $slots; $slot++) {
-    $lockPath = BASE_PATH . '/data/queue.lock.' . $slot;
-    $handle   = fopen($lockPath, 'c');
-    if ($handle === false) {
-        fwrite(STDERR, "queue: cannot open {$lockPath}\n");
-        exit(1);
-    }
-    if (flock($handle, LOCK_EX | LOCK_NB)) {
-        $lock = $handle;
-        break;
-    }
-    fclose($handle);
-}
-
-// Every worker slot is busy: the queue is already being drained as fast as the
-// configured concurrency allows.
+// Every worker slot busy means the queue is already being drained as fast as
+// the configured concurrency allows.
+$lock = queue_acquire_worker_slot();
 if ($lock === null) {
     exit(0);
 }

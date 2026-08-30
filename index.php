@@ -88,6 +88,8 @@ if (!isset($_GET['_route']) && php_sapi_name() === 'cli-server') {
         $_GET['_route'] = 'media_upload';
     } elseif ($uri === '/sitemap.xml') {
         $_GET['_route'] = 'sitemap';
+    } elseif ($uri === '/cron/queue') {
+        $_GET['_route'] = 'cron_queue';
     } elseif ($uri === '/') {
         $_GET['_route'] = 'home';
     }
@@ -115,6 +117,7 @@ $routes = [
     'admin'              => 'admin/index.php',
     'home'               => 'public/home.php',
     'sitemap'            => 'public/sitemap.php',
+    'cron_queue'         => 'public/cron.php',
 ];
 
 $file = $routes[$route] ?? null;

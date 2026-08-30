@@ -313,6 +313,13 @@ const QUEUE_DEFAULT_WORKERS = 3;
 const QUEUE_MAX_WORKERS = 16;
 
 /**
+ * Wall-clock budget for one drain run. Kept under a minute so runs triggered
+ * once a minute do not pile up, and under the default PHP max_execution_time
+ * so a web cron request is never cut off mid-delivery.
+ */
+const QUEUE_RUN_SECONDS = 25;
+
+/**
  * Concurrent drain runs allowed. A run that finds every slot taken exits
  * instead of waiting, so a long-running batch never delays the next minute's
  * work — it just caps how much of it happens at once.
@@ -324,6 +331,51 @@ function queue_max_workers(): int
 }
 
 /**
+ * Take one of the worker slots, or return null when they are all busy.
+ *
+ * The returned handle must stay open for the whole run: closing it (or the
+ * process exiting) releases the slot.
+ */
+function queue_acquire_worker_slot(): mixed
+{
+    for ($slot = 1, $slots = queue_max_workers(); $slot <= $slots; $slot++) {
+        $handle = fopen(BASE_PATH . '/data/queue.lock.' . $slot, 'c');
+        if ($handle === false) {
+            return null;
+        }
+        if (flock($handle, LOCK_EX | LOCK_NB)) {
+            return $handle;
+        }
+        fclose($handle);
+    }
+
+    return null;
+}
+
+/**
+ * Secret used by the web cron endpoint, generated on first use.
+ *
+ * The queue has to be drainable on hosting without shell access, which means
+ * an ordinary URL — so the URL carries an unguessable key.
+ */
+function cron_key(): string
+{
+    $key = db_setting('cron_key', '');
+    if ($key === '' || $key === null) {
+        $key = bin2hex(random_bytes(16));
+        db_set_setting('cron_key', $key);
+    }
+
+    return $key;
+}
+
+/** Full URL to hand to a web cron service. */
+function cron_queue_url(): string
+{
+    return base_url() . '/cron/queue?key=' . cron_key();
+}
+
+/**
  * Deliver one batch of due queue rows.
  *
  * Rows are claimed in a single statement, then delivered one at a time with no
@@ -332,9 +384,10 @@ function queue_max_workers(): int
  *
  * Returns ['claimed','delivered','failed','expired'].
  */
-function drain_delivery_queue(int $limit = QUEUE_BATCH_SIZE): array
+function drain_delivery_queue(int $limit = QUEUE_BATCH_SIZE, int $maxSeconds = QUEUE_RUN_SECONDS): array
 {
-    $stats = ['claimed' => 0, 'delivered' => 0, 'failed' => 0, 'expired' => 0];
+    $stats    = ['claimed' => 0, 'delivered' => 0, 'failed' => 0, 'expired' => 0];
+    $deadline = time() + max(1, $maxSeconds);
 
     // Hand back rows whose claiming run died before it could finish them.
     db_run(
@@ -368,6 +421,17 @@ function drain_delivery_queue(int $limit = QUEUE_BATCH_SIZE): array
 
     $accounts = [];
     foreach ($rows as $row) {
+        // Out of time: hand the rest of the batch straight back so the next run
+        // (or another worker) picks it up instead of waiting out the claim.
+        if (time() >= $deadline) {
+            db_run(
+                "UPDATE delivery_queue SET claimed_at = NULL, claim_token = NULL WHERE claim_token = ?",
+                [$claim]
+            );
+            $stats['claimed'] = $stats['delivered'] + $stats['failed'];
+            break;
+        }
+
         $accId = (int) $row['account_id'];
         if (!array_key_exists($accId, $accounts)) {
             $accounts[$accId] = get_account_by_id($accId);

@@ -78,6 +78,9 @@ DirectoryIndex index.php
     RewriteRule ^admin/?$ index.php?_route=admin [L]
     RewriteRule ^admin/(.+)$ index.php?_route=admin&_admin_path=$1 [L,QSA]
 
+    # /cron/queue (web cron: drain the delivery queue)
+    RewriteRule ^cron/queue$ index.php?_route=cron_queue [L,QSA]
+
     # Homepage
     RewriteRule ^$ index.php?_route=home [L,QSA]
 
@@ -89,5 +92,5 @@ DirectoryIndex index.php
 
 # Deny direct access to lib/ and data/ using rewrite rules
 <IfModule mod_rewrite.c>
-    RewriteRule ^(lib|data)(/|$) - [F,L]
+    RewriteRule ^(lib|data|bin)(/|$) - [F,L]
 </IfModule>

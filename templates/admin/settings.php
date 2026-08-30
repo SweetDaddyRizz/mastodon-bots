@@ -40,6 +40,17 @@ require BASE_PATH . '/templates/admin/layout.php';
     </div>
 
     <div class="form-group">
+      <label>Web cron URL</label>
+      <input type="text" value="<?= h($settings['cron_queue_url']) ?>" readonly onclick="this.select()">
+      <small class="form-hint">
+        Deliveries to followers are queued; something has to drain that queue every minute or
+        nothing goes out. With shell access run <code>php bin/queue.php</code> from cron —
+        otherwise point a web cron service at this URL. Treat it as a secret: anyone with it
+        can trigger delivery runs.
+      </small>
+    </div>
+
+    <div class="form-group">
       <label>Parallel delivery workers</label>
       <input type="number" name="queue_max_workers" value="<?= h($settings['queue_max_workers']) ?>" min="1" max="<?= QUEUE_MAX_WORKERS ?>" step="1">
       <small class="form-hint">
