@@ -92,5 +92,5 @@ DirectoryIndex index.php
 
 # Deny direct access to lib/ and data/ using rewrite rules
 <IfModule mod_rewrite.c>
-    RewriteRule ^(lib|data|bin)(/|$) - [F,L]
+    RewriteRule ^(lib|data|bin|bot)(/|$) - [F,L]
 </IfModule>
