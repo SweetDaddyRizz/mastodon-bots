@@ -4,6 +4,54 @@ declare(strict_types=1);
 require_once __DIR__ . '/url_guard.php';
 
 /**
+ * Escape raw text and wrap it in <p> blocks, with <br> inside a block.
+ *
+ * Blank lines separate paragraphs. A trailing run of hashtag-only lines is
+ * additionally split into its own final paragraph, so Mastodon (which surfaces
+ * the tags of the last line under the media) picks up all of them rather than
+ * just the last one.
+ */
+function text_to_paragraphs(string $text): string
+{
+    $text = trim(str_replace(["\r\n", "\r"], "\n", $text));
+    if ($text === '') {
+        return '';
+    }
+
+    $blocks = preg_split('/\n[ \t]*\n+/u', $text) ?: [$text];
+
+    // Peel a trailing hashtag-only run off the last block.
+    $last = (string) array_pop($blocks);
+    $lines = explode("\n", $last);
+    $tags = [];
+    while ($lines) {
+        $line = trim((string) end($lines));
+        if ($line === '' || !preg_match('/^(?:#[^\s#]+[ \t]*)+$/u', $line)) {
+            break;
+        }
+        array_unshift($tags, $line);
+        array_pop($lines);
+    }
+    if ($tags && $lines) {
+        $blocks[] = implode("\n", $lines);
+        $blocks[] = implode("\n", $tags);
+    } else {
+        $blocks[] = $last;
+    }
+
+    $out = '';
+    foreach ($blocks as $block) {
+        if (trim($block) === '') {
+            continue;
+        }
+        $escaped = htmlspecialchars(trim($block, "\n"), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $out .= '<p>' . nl2br($escaped) . '</p>';
+    }
+
+    return $out;
+}
+
+/**
  * Process raw text into HTML with autolinked URLs, #hashtags, @mentions.
  * Returns ['html' => string, 'hashtags' => string[], 'mentions' => array]
  */
@@ -12,11 +60,10 @@ function autolink_content(string $text, string $localDomain): array
     $hashtags = [];
     $mentions = [];
 
-    // Escape HTML
-    $html = htmlspecialchars($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
-
-    // Newlines to <br>
-    $html = nl2br($html);
+    // Build paragraphs. Mastodon expects status content as <p> blocks; a flat
+    // run of <br>-separated lines makes its hashtag bar treat only the last
+    // element as the "last line", so a trailing group of tags collapses to one.
+    $html = text_to_paragraphs($text);
 
     // Split on existing HTML tags so we only process plain text nodes.
     // Tokens alternate: text, tag, text, tag, ...
