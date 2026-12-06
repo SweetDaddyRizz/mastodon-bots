@@ -20,7 +20,9 @@ default timezone stay isolated. Exit status is non-zero if anything fails.
 
 | File | Protects against |
 | --- | --- |
-| `test_http_signature.php` | Actor impersonation via an unbound signing key; unsigned bodies/targets; stale or missing `Date`; forged `activity.actor` |
+| `test_http_signature.php` | Actor impersonation via an unbound signing key; unsigned bodies/targets; stale or missing `Date`; forged `activity.actor`; signed GETs (authorized fetch) that do not verify |
+| `test_parallel_requests.php` | Concurrent deliveries crossing results between inboxes, skipping the SSRF guard, or overrunning the run deadline (uses a local `php -S` server) |
+| `test_delivery_queue.php` | Queue rows lost, double-claimed, or retried without backoff when deliveries fail |
 | `test_url_guard.php` | SSRF to loopback, private, link-local, and cloud-metadata addresses; DNS rebinding; redirect escapes |
 | `test_log_summary_xss.php` | Stored XSS in the admin activity log from remote activity JSON |
 | `test_replay_protection.php` | Replay of captured signed activities; migration application |

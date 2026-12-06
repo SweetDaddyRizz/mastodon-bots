@@ -210,6 +210,103 @@ function url_guard_request(
     return ['body' => '', 'status' => 0, 'error' => 'too many redirects'];
 }
 
+/**
+ * Perform many SSRF-guarded requests concurrently, keeping up to $concurrency
+ * in flight at once.
+ *
+ * $requests maps a caller-chosen key to ['url','method','headers','body'].
+ * $onDone($key, $result) is called as each request finishes, with the same
+ * ['body','status','error'] shape url_guard_request() returns.
+ *
+ * Redirects are not followed: this is for signed deliveries, and a redirect
+ * would invalidate the signature anyway, so the 3xx is reported as the result.
+ *
+ * Requests not yet started when $deadline (a Unix timestamp) passes are left
+ * alone; their keys are returned so the caller can hand them back.
+ */
+function url_guard_request_parallel(
+    array $requests,
+    callable $onDone,
+    int $concurrency,
+    int $timeout = 10,
+    ?int $deadline = null,
+    bool $allowPrivate = false
+): array {
+    $pending = $requests;
+    $active  = [];
+    $skipped = [];
+    $mh      = curl_multi_init();
+
+    while ($pending !== [] || $active !== []) {
+        // Top up the in-flight set.
+        while ($pending !== [] && count($active) < max(1, $concurrency)) {
+            if ($deadline !== null && time() >= $deadline) {
+                $skipped = array_merge($skipped, array_keys($pending));
+                $pending = [];
+                break;
+            }
+
+            $key = array_key_first($pending);
+            $req = $pending[$key];
+            unset($pending[$key]);
+
+            $guard = url_guard_resolve($req['url'], $allowPrivate);
+            if ($guard === null) {
+                $onDone($key, ['body' => '', 'status' => 0, 'error' => 'blocked URL: ' . $req['url']]);
+                continue;
+            }
+
+            $ch = curl_init($req['url']);
+            if ($ch === false) {
+                $onDone($key, ['body' => '', 'status' => 0, 'error' => 'curl init failed']);
+                continue;
+            }
+
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_TIMEOUT        => $timeout,
+                CURLOPT_CONNECTTIMEOUT => min($timeout, 5),
+                CURLOPT_HTTPHEADER     => $req['headers'] ?? [],
+            ]);
+            if (strtoupper($req['method'] ?? 'GET') === 'POST') {
+                curl_setopt($ch, CURLOPT_POST, true);
+                curl_setopt($ch, CURLOPT_POSTFIELDS, (string) ($req['body'] ?? ''));
+            }
+            url_guard_apply($ch, $guard);
+
+            curl_multi_add_handle($mh, $ch);
+            $active[spl_object_id($ch)] = [$key, $ch];
+        }
+
+        if ($active === []) {
+            continue;
+        }
+
+        curl_multi_exec($mh, $running);
+        if ($running > 0 && curl_multi_select($mh, 1.0) === -1) {
+            // select() can fail spuriously; back off briefly instead of spinning.
+            usleep(10000);
+        }
+
+        while (($info = curl_multi_info_read($mh)) !== false) {
+            $ch = $info['handle'];
+            [$key] = $active[spl_object_id($ch)];
+            unset($active[spl_object_id($ch)]);
+
+            $result = $info['result'] === CURLE_OK
+                ? ['body' => (string) curl_multi_getcontent($ch), 'status' => (int) curl_getinfo($ch, CURLINFO_HTTP_CODE), 'error' => '']
+                : ['body' => '', 'status' => 0, 'error' => curl_error($ch) ?: curl_strerror($info['result'])];
+
+            curl_multi_remove_handle($mh, $ch);
+            curl_close($ch);
+            $onDone($key, $result);
+        }
+    }
+
+    curl_multi_close($mh);
+    return $skipped;
+}
+
 function url_guard_header_value(string $rawHeaders, string $name): ?string
 {
     $name  = strtolower($name);

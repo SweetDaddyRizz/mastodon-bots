@@ -124,42 +124,57 @@ function deliver_body_to_inbox(string $inboxUrl, string $body, array $account, i
             throw new RuntimeException('Refusing to deliver to non-public inbox URL');
         }
 
-        $headers = http_sig_sign($inboxUrl, $body, $account);
-        $curlHeaders = [];
-        foreach ($headers as $k => $v) {
-            $curlHeaders[] = "{$k}: {$v}";
-        }
-        $curlHeaders[] = 'User-Agent: ActivityPub-Bot/1.0 (+' . base_url() . ')';
-
         // Signed requests are not replayed to redirect targets: a redirect would
         // invalidate the signature anyway, and following it blindly is an SSRF risk.
-        $result = url_guard_request($inboxUrl, 'POST', $curlHeaders, $body, 15);
-
-        $response  = $result['body'];
-        $httpCode  = $result['status'];
-        $curlError = $result['error'] ?? '';
-
-        if ($httpCode === 0) {
-            throw new RuntimeException('cURL error: ' . ($curlError !== '' ? $curlError : 'request failed'));
-        }
-
-        if ($httpCode >= 200 && $httpCode < 300) {
-            update_log_status($logId, 'delivered');
-            if ($trackHealth) record_inbox_success($inboxUrl);
-            return true;
-        }
-
-        $error = "HTTP {$httpCode}: " . substr((string) $response, 0, 300);
-        update_log_status($logId, 'failed', $error);
-        if ($trackHealth) record_inbox_failure($inboxUrl, $httpCode, $error);
-        return false;
+        $result = url_guard_request($inboxUrl, 'POST', deliver_request_headers($inboxUrl, $body, $account), $body, 15);
     } catch (Throwable $e) {
-        update_log_status($logId, 'failed', $e->getMessage());
-        // Nothing reached the far end: an unresolvable/blocked host, a timeout or
-        // a redirect loop all land here and count the same as a transport failure.
-        if ($trackHealth) record_inbox_failure($inboxUrl, 0, $e->getMessage());
-        return false;
+        return deliver_record_result($inboxUrl, 0, '', $e->getMessage(), $logId, $trackHealth);
     }
+
+    return deliver_record_result($inboxUrl, $result['status'], $result['body'], deliver_transport_error($result), $logId, $trackHealth);
+}
+
+/**
+ * Signed headers for POSTing $body to an inbox, in cURL's "Name: value" form.
+ */
+function deliver_request_headers(string $inboxUrl, string $body, array $account): array
+{
+    $curlHeaders = [];
+    foreach (http_sig_sign($inboxUrl, $body, $account) as $k => $v) {
+        $curlHeaders[] = "{$k}: {$v}";
+    }
+    $curlHeaders[] = 'User-Agent: ActivityPub-Bot/1.0 (+' . base_url() . ')';
+    return $curlHeaders;
+}
+
+/** Log message for a request that got no HTTP response at all. */
+function deliver_transport_error(array $result): string
+{
+    $error = $result['error'] ?? '';
+    return 'cURL error: ' . ($error !== '' ? $error : 'request failed');
+}
+
+/**
+ * Write a delivery outcome onto its log row and the inbox health record.
+ *
+ * $httpCode 0 means nothing reached the far end: an unresolvable/blocked host,
+ * a timeout or a redirect loop all count the same as a transport failure, and
+ * $error says which.
+ */
+function deliver_record_result(string $inboxUrl, int $httpCode, string $response, string $error, int $logId, bool $trackHealth = true): bool
+{
+    if ($httpCode >= 200 && $httpCode < 300) {
+        update_log_status($logId, 'delivered');
+        if ($trackHealth) record_inbox_success($inboxUrl);
+        return true;
+    }
+
+    if ($httpCode !== 0) {
+        $error = "HTTP {$httpCode}: " . substr($response, 0, 300);
+    }
+    update_log_status($logId, 'failed', $error);
+    if ($trackHealth) record_inbox_failure($inboxUrl, $httpCode, $error);
+    return false;
 }
 
 /**
@@ -306,6 +321,12 @@ const QUEUE_CLAIM_TIMEOUT_MINUTES = 30;
 /** Deliveries attempted per drain run. */
 const QUEUE_BATCH_SIZE = 200;
 
+/**
+ * Deliveries a drain run keeps in flight at once. One slow or dead inbox then
+ * only holds up its own slot instead of every delivery queued behind it.
+ */
+const QUEUE_CONCURRENCY = 10;
+
 /** How many drain runs may work the queue at the same time, by default. */
 const QUEUE_DEFAULT_WORKERS = 3;
 
@@ -378,9 +399,9 @@ function cron_queue_url(): string
 /**
  * Deliver one batch of due queue rows.
  *
- * Rows are claimed in a single statement, then delivered one at a time with no
- * transaction open — an HTTP round trip must never be made while holding a
- * write lock on the database.
+ * Rows are claimed in a single statement, then delivered QUEUE_CONCURRENCY at a
+ * time with no transaction open — an HTTP round trip must never be made while
+ * holding a write lock on the database.
  *
  * Returns ['claimed','delivered','failed','expired'].
  */
@@ -420,18 +441,9 @@ function drain_delivery_queue(int $limit = QUEUE_BATCH_SIZE, int $maxSeconds = Q
     $stats['claimed'] = count($rows);
 
     $accounts = [];
+    $requests = [];
+    $byId     = [];
     foreach ($rows as $row) {
-        // Out of time: hand the rest of the batch straight back so the next run
-        // (or another worker) picks it up instead of waiting out the claim.
-        if (time() >= $deadline) {
-            db_run(
-                "UPDATE delivery_queue SET claimed_at = NULL, claim_token = NULL WHERE claim_token = ?",
-                [$claim]
-            );
-            $stats['claimed'] = $stats['delivered'] + $stats['failed'];
-            break;
-        }
-
         $accId = (int) $row['account_id'];
         if (!array_key_exists($accId, $accounts)) {
             $accounts[$accId] = get_account_by_id($accId);
@@ -444,30 +456,76 @@ function drain_delivery_queue(int $limit = QUEUE_BATCH_SIZE, int $maxSeconds = Q
             continue;
         }
 
-        $ok = deliver_body_to_inbox(
-            (string) $row['inbox'],
-            (string) $row['body'],
-            $accounts[$accId],
-            (int) $row['log_id']
-        );
-
-        if ($ok) {
-            db_run("DELETE FROM delivery_queue WHERE id = ?", [(int) $row['id']]);
-            $stats['delivered']++;
+        try {
+            $headers = deliver_request_headers((string) $row['inbox'], (string) $row['body'], $accounts[$accId]);
+        } catch (Throwable $e) {
+            // An unusable private key: fail the row now rather than send it unsigned.
+            $ok = deliver_record_result((string) $row['inbox'], 0, '', $e->getMessage(), (int) $row['log_id']);
+            queue_settle_row($row, $ok, $stats);
             continue;
         }
 
-        $attempts = (int) $row['attempts'] + 1;
-        $wait     = QUEUE_BACKOFF_MINUTES[min($attempts - 1, count(QUEUE_BACKOFF_MINUTES) - 1)];
+        $id = (int) $row['id'];
+        $byId[$id] = $row;
+        $requests[$id] = [
+            'url'     => (string) $row['inbox'],
+            'method'  => 'POST',
+            'headers' => $headers,
+            'body'    => (string) $row['body'],
+        ];
+    }
+
+    $unstarted = url_guard_request_parallel(
+        $requests,
+        static function (int $id, array $result) use ($byId, &$stats): void {
+            $row = $byId[$id];
+            $ok  = deliver_record_result(
+                (string) $row['inbox'],
+                $result['status'],
+                $result['body'],
+                deliver_transport_error($result),
+                (int) $row['log_id']
+            );
+            queue_settle_row($row, $ok, $stats);
+        },
+        QUEUE_CONCURRENCY,
+        15,
+        $deadline
+    );
+
+    // Out of time: hand the rest of the batch straight back so the next run
+    // (or another worker) picks it up instead of waiting out the claim.
+    if ($unstarted !== []) {
+        $placeholders = implode(',', array_fill(0, count($unstarted), '?'));
         db_run(
-            "UPDATE delivery_queue
-             SET attempts = ?, claimed_at = NULL, claim_token = NULL,
-                 next_attempt_at = datetime('now', ?)
-             WHERE id = ?",
-            [$attempts, '+' . $wait . ' minutes', (int) $row['id']]
+            "UPDATE delivery_queue SET claimed_at = NULL, claim_token = NULL WHERE id IN ({$placeholders})",
+            array_values($unstarted)
         );
-        $stats['failed']++;
+        $stats['claimed'] -= count($unstarted);
     }
 
     return $stats;
+}
+
+/**
+ * Remove a delivered queue row, or schedule a failed one for retry with backoff.
+ */
+function queue_settle_row(array $row, bool $ok, array &$stats): void
+{
+    if ($ok) {
+        db_run("DELETE FROM delivery_queue WHERE id = ?", [(int) $row['id']]);
+        $stats['delivered']++;
+        return;
+    }
+
+    $attempts = (int) $row['attempts'] + 1;
+    $wait     = QUEUE_BACKOFF_MINUTES[min($attempts - 1, count(QUEUE_BACKOFF_MINUTES) - 1)];
+    db_run(
+        "UPDATE delivery_queue
+         SET attempts = ?, claimed_at = NULL, claim_token = NULL,
+             next_attempt_at = datetime('now', ?)
+         WHERE id = ?",
+        [$attempts, '+' . $wait . ' minutes', (int) $row['id']]
+    );
+    $stats['failed']++;
 }
