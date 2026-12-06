@@ -52,10 +52,16 @@ fi
 # No cron in the image, so the drainer runs as a background loop for as long as
 # the container lives. It exits immediately when the queue is empty, and its
 # lock slots cap how many runs overlap (Settings: parallel delivery workers).
+# An idle run costs one PHP start and one query, so poll often: new posts reach
+# followers within QUEUE_INTERVAL seconds instead of waiting up to a minute.
+
+case "${QUEUE_INTERVAL:-5}" in
+    ''|*[!0-9]*|0) QUEUE_INTERVAL=5 ;;
+esac
 
 (
     while true; do
-        sleep 60
+        sleep "${QUEUE_INTERVAL:-5}"
         su -s /bin/sh apache -c "cd '$APP_DIR' && php bin/queue.php" || true
     done
 ) &

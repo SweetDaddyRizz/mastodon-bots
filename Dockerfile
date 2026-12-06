@@ -94,7 +94,8 @@ EXPOSE 80
 ENV DOMAIN_NAME="" \
     DISPLAY_TIMEZONE="UTC" \
     PHP_MEMORY_LIMIT="128M" \
-    PHP_UPLOAD_MAX_FILESIZE="40M"
+    PHP_UPLOAD_MAX_FILESIZE="40M" \
+    QUEUE_INTERVAL="5"
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD wget -qO- http://127.0.0.1/.well-known/nodeinfo >/dev/null 2>&1 || exit 1

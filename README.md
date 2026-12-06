@@ -57,6 +57,7 @@ The database and uploads live in volumes, so they survive image rebuilds. Migrat
 | `DISPLAY_TIMEZONE` | `UTC` | Timezone for timestamps shown in the admin UI |
 | `PHP_MEMORY_LIMIT` | `128M` | PHP memory limit |
 | `PHP_UPLOAD_MAX_FILESIZE` | `40M` | Maximum media upload size |
+| `QUEUE_INTERVAL` | `5` | Seconds between delivery queue runs |
 | `HTTP_PORT` | `8080` | Host port (compose only) |
 
 `DOMAIN_NAME` is baked into actor URIs, activity ids, and HTTP signature key ids. Changing it after the instance has federated will break references remote servers already hold — the bootstrap warns when it detects such a change.
@@ -72,7 +73,7 @@ Deliveries to followers are queued and drained once a minute; add:
 
 No shell access? Point a web cron service at the **Web cron URL** shown in admin Settings (`/cron/queue?key=…`) once a minute instead — same work, and the key is secret.
 
-Runs may overlap — up to **Parallel delivery workers** (Settings, default 3) at a time, each taking the oldest queued deliveries first, so the queue stays FIFO and a slow batch never delays the next minute. Without the cron entry nothing reaches followers. Failed deliveries retry with backoff (1m, 5m, 30m, 2h, 6h) and are given up on after 24h — they stay replayable from the admin Logs page. Single-target activities (Accept, Reject, Follow, relay operations) are sent immediately, not queued. Docker runs the drainer itself; no cron entry needed.
+Runs may overlap — up to **Parallel delivery workers** (Settings, default 3) at a time, each taking the oldest queued deliveries first, so the queue stays FIFO and a slow batch never delays the next minute. Without the cron entry nothing reaches followers. Failed deliveries retry with backoff (1m, 5m, 30m, 2h, 6h) and are given up on after 24h — they stay replayable from the admin Logs page. Single-target activities (Accept, Reject, Follow, relay operations) are sent immediately, not queued. Docker runs the drainer itself every `QUEUE_INTERVAL` seconds (default 5); no cron entry needed.
 
 ### Tests
 

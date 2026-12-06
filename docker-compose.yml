@@ -20,6 +20,7 @@ services:
       DISPLAY_TIMEZONE: "${DISPLAY_TIMEZONE:-UTC}"
       PHP_MEMORY_LIMIT: "${PHP_MEMORY_LIMIT:-128M}"
       PHP_UPLOAD_MAX_FILESIZE: "${PHP_UPLOAD_MAX_FILESIZE:-40M}"
+      QUEUE_INTERVAL: "${QUEUE_INTERVAL:-5}"
     volumes:
       - bot-data:/var/www/html/data
       - bot-uploads:/var/www/html/uploads
