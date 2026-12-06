@@ -260,7 +260,7 @@ function api_follow(array $account): void {
         exit;
     }
 
-    $actor = fetch_remote_actor($targetUri);
+    $actor = fetch_remote_actor($targetUri, $account);
     if (!$actor) {
         http_response_code(422);
         echo json_encode(['error' => 'Could not fetch actor']);

@@ -165,9 +165,9 @@ function deliver_body_to_inbox(string $inboxUrl, string $body, array $account, i
 /**
  * Resolve a remote actor's inbox URLs.
  */
-function resolve_actor_inbox(string $actorUri): array
+function resolve_actor_inbox(string $actorUri, ?array $signAs = null): array
 {
-    $actor = fetch_remote_actor($actorUri);
+    $actor = fetch_remote_actor($actorUri, $signAs);
     if ($actor === null)
         return ['inbox' => '', 'shared_inbox' => ''];
 
@@ -182,7 +182,7 @@ function resolve_actor_inbox(string $actorUri): array
  */
 function deliver_to_actor(array $activity, array $account, string $targetActorUri): void
 {
-    $inboxInfo = resolve_actor_inbox($targetActorUri);
+    $inboxInfo = resolve_actor_inbox($targetActorUri, $account);
     $inbox = $inboxInfo['shared_inbox'] ?: $inboxInfo['inbox'];
     if (empty($inbox))
         return;

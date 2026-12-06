@@ -44,7 +44,7 @@ if ($action === 'follow' && is_post()) {
 
     if (!$errors) {
         // Resolve actor
-        $actor = fetch_remote_actor($targetUri);
+        $actor = fetch_remote_actor($targetUri, $account);
         if (!$actor) {
             $errors[] = 'Could not fetch remote actor at that URI.';
         } elseif (!empty($actor['inbox'])) {

@@ -61,6 +61,48 @@ function http_sig_sign(string $targetUrl, string $body, array $account): array
 }
 
 /**
+ * Sign an outgoing HTTP GET request (authorized fetch).
+ * Returns an array of headers to include in the cURL request.
+ */
+function http_sig_sign_get(string $targetUrl, array $account): array
+{
+    $parsed = parse_url($targetUrl);
+    $host = $parsed['host'];
+    $path = ($parsed['path'] ?? '/');
+    if (!empty($parsed['query'])) {
+        $path .= '?' . $parsed['query'];
+    }
+
+    $date = gmdate('D, d M Y H:i:s \G\M\T');
+    $keyId = public_key_id($account['username']);
+
+    $signingString = implode("\n", [
+        "(request-target): get {$path}",
+        "host: {$host}",
+        "date: {$date}",
+    ]);
+
+    $privateKey = openssl_pkey_get_private($account['private_key']);
+    if ($privateKey === false) {
+        throw new RuntimeException('Invalid private key for account: ' . $account['username']);
+    }
+
+    openssl_sign($signingString, $rawSig, $privateKey, OPENSSL_ALGO_SHA256);
+    $signature = base64_encode($rawSig);
+
+    $sigHeader = 'keyId="' . $keyId . '",'
+        . 'algorithm="rsa-sha256",'
+        . 'headers="(request-target) host date",'
+        . 'signature="' . $signature . '"';
+
+    return [
+        'Date' => $date,
+        'Signature' => $sigHeader,
+        'Host' => $host,
+    ];
+}
+
+/**
  * Verify an incoming HTTP Signature on a POST request.
  * Returns the remote actor array on success, null on failure.
  *
@@ -266,8 +308,12 @@ function http_sig_activity_actor_matches(array $actor, array $activity): bool
  * Fetch a remote ActivityPub actor document by URI.
  * Strips #fragment from keyId URIs. SSRF-guarded: rejects non-public targets
  * and re-validates every redirect hop.
+ *
+ * Servers in authorized-fetch / secure mode answer unsigned requests with
+ * 401/403; the request is then retried signed as $signAs, or as the first
+ * local account when the caller has none (e.g. verifying an incoming key).
  */
-function fetch_remote_actor(string $uri): ?array
+function fetch_remote_actor(string $uri, ?array $signAs = null): ?array
 {
     // Strip fragment (e.g. #main-key)
     $actorUri = (string) preg_replace('/#.*$/', '', $uri);
@@ -276,10 +322,23 @@ function fetch_remote_actor(string $uri): ?array
     if (array_key_exists($actorUri, $cache))
         return $cache[$actorUri];
 
-    $result = url_guard_request($actorUri, 'GET', [
+    $headers = [
         'Accept: application/activity+json, application/ld+json',
         'User-Agent: ActivityPub-Bot/1.0 (+' . base_url() . ')',
-    ], null, 10);
+    ];
+    $result = url_guard_request($actorUri, 'GET', $headers, null, 10);
+
+    if (in_array($result['status'], [401, 403], true)) {
+        $signAs ??= db_get(
+            "SELECT * FROM accounts WHERE private_key IS NOT NULL AND private_key != '' ORDER BY id LIMIT 1"
+        );
+        if ($signAs !== null) {
+            foreach (http_sig_sign_get($actorUri, $signAs) as $k => $v) {
+                $headers[] = "{$k}: {$v}";
+            }
+            $result = url_guard_request($actorUri, 'GET', $headers, null, 10);
+        }
+    }
 
     if ($result['status'] !== 200) {
         $cache[$actorUri] = null;

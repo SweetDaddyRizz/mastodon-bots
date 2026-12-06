@@ -23,7 +23,7 @@ if ($action === 'move_away' && is_post()) {
         $errors[] = 'New account URI is required.';
     } else {
         // Verify the target exists and lists this account in alsoKnownAs
-        $targetActor = fetch_remote_actor($newAccountUri);
+        $targetActor = fetch_remote_actor($newAccountUri, $account);
         if (!$targetActor) {
             $errors[] = 'Could not fetch remote actor at that URI.';
         } else {
@@ -74,7 +74,7 @@ if ($action === 'add_known_as' && is_post()) {
             }
         }
         if (!$errors) {
-            $remoteActor = fetch_remote_actor($oldAccountUri);
+            $remoteActor = fetch_remote_actor($oldAccountUri, $account);
             if (!$remoteActor) {
                 $errors[] = 'Could not fetch remote actor. Make sure the handle/URI is correct and the remote server is reachable.';
             }
