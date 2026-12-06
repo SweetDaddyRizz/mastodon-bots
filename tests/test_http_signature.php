@@ -16,6 +16,7 @@ function db_setting(string $key, ?string $default = null): ?string {
     return $GLOBALS['settings'][$key] ?? $default;
 }
 function base_url(): string { return 'https://bot.example'; }
+function actor_url(string $username): string { return 'https://bot.example/users/' . $username; }
 
 load_lib('http_sig.php');
 
@@ -196,5 +197,37 @@ check('matching actor object', http_sig_activity_actor_matches($verified, ['acto
 check('spoofed actor rejected', !http_sig_activity_actor_matches($verified, ['actor' => 'https://mastodon.social/users/victim']));
 check('absent actor allowed', http_sig_activity_actor_matches($verified, ['type' => 'Follow']));
 check('unverified signer rejected', !http_sig_activity_actor_matches([], ['actor' => ACTOR_ID]));
+
+test_group('signed GET (authorized fetch)');
+// Our own outgoing GET, checked by the same verifier a remote server would use.
+const LOCAL_ACTOR = 'https://bot.example/users/alice';
+$localDoc = [
+    'id'        => LOCAL_ACTOR,
+    'publicKey' => ['id' => LOCAL_ACTOR . '#main-key', 'owner' => LOCAL_ACTOR, 'publicKeyPem' => $actorPub],
+];
+$alice = ['username' => 'alice', 'private_key' => $actorPriv];
+
+$h = http_sig_sign_get('https://a.example/users/bob?page=1', $alice);
+check('verifies as a GET', http_sig_verify($h, 'GET', '/users/bob?page=1', '', fetcher($localDoc)) !== null);
+check_same('keyId names the signing bot', LOCAL_ACTOR . '#main-key', preg_match('/keyId="([^"]*)"/', $h['Signature'], $km) ? $km[1] : null);
+check_same('Host header is the target host', 'a.example', $h['Host']);
+check('query string is covered', http_sig_verify($h, 'GET', '/users/bob', '', fetcher($localDoc)) === null);
+check('path is covered', http_sig_verify($h, 'GET', '/users/eve?page=1', '', fetcher($localDoc)) === null);
+check('method is covered', http_sig_verify($h, 'POST', '/users/bob?page=1', '', fetcher($localDoc)) === null);
+
+$moved = $h;
+$moved['Host'] = 'b.example';
+check('host is covered', http_sig_verify($moved, 'GET', '/users/bob?page=1', '', fetcher($localDoc)) === null);
+
+$h = http_sig_sign_get('https://a.example', $alice);
+check('bare origin signs path /', http_sig_verify($h, 'GET', '/', '', fetcher($localDoc)) !== null);
+
+$threw = false;
+try {
+    http_sig_sign_get('https://a.example/users/bob', ['username' => 'alice', 'private_key' => 'not a key']);
+} catch (RuntimeException) {
+    $threw = true;
+}
+check('unusable private key throws', $threw);
 
 test_finish();
