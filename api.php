@@ -14,6 +14,8 @@ declare(strict_types=1);
  * POST /api/unfollow   - Unfollow
  * POST /api/block      - Block
  * POST /api/unblock    - Unblock
+ *
+ * GET /api/public/posts - Any bot's public posts, no auth (lib/public_posts.php)
  */
 
 require_once LIB_PATH . '/activity.php';
@@ -33,11 +35,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     exit;
 }
 
-// Authenticate via HTTP Basic
-$account = api_authenticate();
-
 $apiPath = $_GET['_api_path'] ?? '';
 $method  = $_SERVER['REQUEST_METHOD'];
+
+// Public, read-only endpoints are served before authentication.
+if ($apiPath === 'public/posts') {
+    api_public_posts($method);
+}
+
+// Authenticate via HTTP Basic
+$account = api_authenticate();
 
 // Route
 if ($apiPath === 'post' && $method === 'POST') {
@@ -229,6 +236,38 @@ function api_list_posts(array $account): void {
         [$account['id'], $limit]
     );
     echo json_encode(['posts' => $posts]);
+}
+
+function api_public_posts(string $method): never {
+    require_once LIB_PATH . '/public_posts.php';
+
+    if ($method !== 'GET' && $method !== 'HEAD') {
+        header('Allow: GET, HEAD');
+        error_response(405, 'Method not allowed');
+    }
+
+    $retryAfter = public_rate_limit_hit($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+    if ($retryAfter !== null) {
+        header('Retry-After: ' . $retryAfter);
+        error_response(429, 'Rate limit exceeded');
+    }
+
+    $username = sanitize_username((string) ($_GET['account'] ?? ''));
+    if ($username === '') {
+        error_response(400, 'account is required');
+    }
+    $account = get_account_by_username($username);
+    if (!$account) {
+        error_response(404, 'Account not found');
+    }
+
+    try {
+        $result = public_posts_list($account, $_GET);
+    } catch (InvalidArgumentException $e) {
+        error_response(400, $e->getMessage());
+    }
+
+    json_response($result, 200, 'application/json');
 }
 
 function api_upload_media(array $account): void {

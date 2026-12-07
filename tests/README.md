@@ -28,6 +28,7 @@ default timezone stay isolated. Exit status is non-zero if anything fails.
 | `test_replay_protection.php` | Replay of captured signed activities; migration application |
 | `test_timestamps.php` | UTC/local drift that backdated federated `published` times |
 | `test_auth.php` | Admin login brute force; bot username enumeration via response timing |
+| `test_public_posts.php` | The public posts API leaking private/direct posts, skipping or repeating posts across pages, missing edits and deletes, or storing client addresses; outbox `min_id` paging skipping posts |
 | `test_media_redirect.php` | Open redirect and header injection on media upload |
 
 ## Conventions

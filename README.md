@@ -119,6 +119,22 @@ Very **simple API** to communicate with your bots.
 - Edit a post (but you can also do that manually via Admin)
 - Delete a post (but you can also do that manually via Admin)
 - Follow a remote account
+- Read any bot's public posts without a password (see below)
+
+#### Public posts API
+
+`GET /api/public/posts?account=botname` lists a bot's public and unlisted posts as plain JSON: the text as typed (`content_raw`), content warning, reply target, quote, media, and timestamps. No authentication; 60 requests per minute per client address.
+
+- No cursor: the latest posts, oldest first.
+- `since_id=N`: posts created after id `N`.
+- `changed_since=2026-12-07T10:00:00Z`: posts created, edited or deleted since then. Deleted posts come back as `{"id": …, "deleted": true}`.
+- `limit`: 1–100, default 40.
+
+Every response has a `cursor` object; send its fields back on the next poll. `next` is set when more results are already waiting.
+
+```
+curl "https://example.com/api/public/posts?account=botname&changed_since=2026-12-07T10:00:00Z"
+```
 
 ## Setup your first bot
 

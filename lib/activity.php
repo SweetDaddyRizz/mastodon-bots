@@ -373,7 +373,7 @@ function build_ordered_collection(string $id, int $totalItems, ?string $firstPag
     return $col;
 }
 
-function build_ordered_collection_page(string $id, string $partOf, array $items, ?string $next = null): array {
+function build_ordered_collection_page(string $id, string $partOf, array $items, ?string $next = null, ?string $prev = null): array {
     $page = [
         '@context'     => 'https://www.w3.org/ns/activitystreams',
         'id'           => $id,
@@ -383,6 +383,9 @@ function build_ordered_collection_page(string $id, string $partOf, array $items,
     ];
     if ($next !== null) {
         $page['next'] = $next;
+    }
+    if ($prev !== null) {
+        $page['prev'] = $prev;
     }
     return $page;
 }

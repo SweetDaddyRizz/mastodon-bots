@@ -48,9 +48,17 @@ if ($minId !== null) {
     $params[] = $minId;
 }
 
+// min_id walks forward from a cursor: take the posts just above it, oldest
+// first, then flip them so the page still reads newest-first. Ordering DESC
+// here would return the newest 20 and silently skip everything in between.
+$forward = $minId !== null && $maxId === null;
+
 $sql   = "SELECT * FROM posts WHERE " . implode(" AND ", $where)
-       . " ORDER BY published_at DESC LIMIT " . $perPage;
+       . " ORDER BY id " . ($forward ? "ASC" : "DESC") . " LIMIT " . $perPage;
 $posts = db_all($sql, $params);
+if ($forward) {
+    $posts = array_reverse($posts);
+}
 
 $items = [];
 foreach ($posts as $post) {
@@ -62,10 +70,14 @@ foreach ($posts as $post) {
 
 $pageId = $outboxUrl . '?page=true';
 $next   = null;
+$prev   = null;
 if (count($posts) === $perPage) {
     $lastId = end($posts)['id'];
     $next   = $outboxUrl . '?page=true&max_id=' . $lastId;
 }
+if ($posts !== []) {
+    $prev = $outboxUrl . '?page=true&min_id=' . $posts[0]['id'];
+}
 
-$col = build_ordered_collection_page($pageId, $outboxUrl, $items, $next);
+$col = build_ordered_collection_page($pageId, $outboxUrl, $items, $next, $prev);
 json_response($col);
