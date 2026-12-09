@@ -123,6 +123,73 @@ foreach ([
 }
 check_same('an oversized limit is clamped, not refused', 26, count(public_posts_list($decoder, ['since_id' => '0', 'limit' => '500'])['posts']));
 
+test_group('interaction counts');
+$first   = fn(): array => public_posts_list($decoder, ['since_id' => '0', 'limit' => '1'])['posts'][0];
+$post    = $first();
+check_same('no interactions yet', [0, 0, 0, 0], [$post['favourites_count'], $post['reblogs_count'], $post['replies_count'], $post['quotes_count']]);
+
+$target = db_get("SELECT activity_id FROM posts WHERE id = ?", [$ids[1]])['activity_id'];
+db_run("INSERT INTO likes (post_id, actor_uri) VALUES (?, 'https://remote.example/users/a'), (?, 'https://remote.example/users/b')", [$ids[1], $ids[1]]);
+db_run("INSERT INTO boosts (post_id, actor_uri, activity_id) VALUES (?, 'https://remote.example/users/a', 'https://remote.example/announce/1')", [$ids[1]]);
+db_run("INSERT INTO quotes (post_id, actor_uri, activity_id) VALUES (?, 'https://remote.example/users/c', 'https://remote.example/create/1')", [$ids[1]]);
+
+$alice = 'https://remote.example/users/alice';
+record_reply($ids[1], $alice, ['id' => 'https://remote.example/notes/1', 'to' => [AP_PUBLIC]]);
+record_reply($ids[1], $alice, ['id' => 'https://remote.example/notes/1', 'to' => [AP_PUBLIC]]);
+record_reply($ids[1], $alice, ['id' => 'https://remote.example/notes/2', 'to' => ['https://remote.example/users/alice/followers'], 'cc' => [AP_PUBLIC]]);
+record_reply($ids[1], $alice, ['id' => 'https://remote.example/notes/dm', 'to' => ['https://bot.example/users/decoder']]);
+record_reply($ids[1], $alice, ['id' => 'https://remote.example/notes/fo', 'to' => ['https://remote.example/users/alice/followers']]);
+check_same('public and unlisted remote replies count once each; DMs and followers-only do not', 2, (int) db_get("SELECT COUNT(*) AS n FROM replies")['n']);
+
+$localReply = add_post($otherId, 'local reply', 'public', '2026-12-07 12:00:00');
+$hidden     = add_post($otherId, 'private local reply', 'private', '2026-12-07 12:00:00');
+$gone       = add_post($otherId, 'deleted local reply', 'public', '2026-12-07 12:00:00');
+db_run("UPDATE posts SET in_reply_to_id = ? WHERE id IN (?, ?, ?)", [$target, $localReply, $hidden, $gone]);
+db_run("UPDATE posts SET deleted_at = '2026-12-07 12:01:00' WHERE id = ?", [$gone]);
+
+$post = $first();
+check_same('favourites_count', 2, $post['favourites_count']);
+check_same('reblogs_count', 1, $post['reblogs_count']);
+check_same('quotes_count', 1, $post['quotes_count']);
+check_same('replies_count: two remote plus one visible local reply', 3, $post['replies_count']);
+
+forget_reply('https://remote.example/notes/1', 'https://remote.example/users/mallory');
+check_same('only the author can delete a reply', 3, $first()['replies_count']);
+forget_reply('https://remote.example/notes/1', $alice);
+check_same('a deleted remote reply stops counting', 2, $first()['replies_count']);
+check('tombstones carry no counts', !array_key_exists('favourites_count', public_posts_list($decoder, ['since_id' => (string) $ids[4], 'limit' => '1'])['posts'][0]));
+
+test_group('legacy quote rows are rekeyed to the quoting Note');
+db_run("INSERT INTO quotes (post_id, actor_uri, activity_id) VALUES (?, 'https://remote.example/users/d', 'https://remote.example/users/d/statuses/7/activity')", [$ids[3]]);
+db()->exec(file_get_contents(project_root() . '/migrations/0016_quotes_store_note_id.sql'));
+check_same('Create id becomes the Note id', 'https://remote.example/users/d/statuses/7', db_get("SELECT activity_id FROM quotes WHERE post_id = ?", [$ids[3]])['activity_id']);
+check_same('other ids untouched', 'https://remote.example/create/1', db_get("SELECT activity_id FROM quotes WHERE post_id = ?", [$ids[1]])['activity_id']);
+
+test_group('quoted posts');
+db_run(
+    "INSERT INTO posts (account_id, activity_id, content_raw, content_html, content_warning, visibility, published_at)
+     VALUES (?, 'https://bot.example/users/other/statuses/q1', 'quoted text', '<p>quoted text</p>', 'cw', 'public', '2026-12-07 09:00:00')",
+    [$otherId]
+);
+db_run("UPDATE accounts SET display_name = 'Other Bot' WHERE id = ?", [$otherId]);
+$quoteOf = function (string $url) use ($decoder, $ids): ?array {
+    db_run("UPDATE posts SET quote_url = ? WHERE id = ?", [$url, $ids[2]]);
+    return public_posts_list($decoder, ['since_id' => (string) $ids[1], 'limit' => '1'])['posts'][0]['quote'];
+};
+check_same('local quote by activity id', [
+    'url'             => 'https://bot.example/@other/q1',
+    'author'          => ['name' => 'Other Bot', 'acct' => 'other@bot.example'],
+    'content'         => 'quoted text',
+    'content_warning' => 'cw',
+    'published_at'    => '2026-12-07T09:00:00Z',
+], $quoteOf('https://bot.example/users/other/statuses/q1'));
+check_same('local quote by status page url', 'quoted text', $quoteOf('https://bot.example/@other/q1')['content'] ?? null);
+check_same('remote quote is null', null, $quoteOf('https://remote.example/notes/9'));
+check_same('quote_url still set for a remote quote', 'https://remote.example/notes/9', public_posts_list($decoder, ['since_id' => (string) $ids[1], 'limit' => '1'])['posts'][0]['quote_url']);
+db_run("UPDATE posts SET visibility = 'private' WHERE activity_id = 'https://bot.example/users/other/statuses/q1'");
+check_same('a private quoted post is not revealed', null, $quoteOf('https://bot.example/users/other/statuses/q1'));
+check_same('no quote_url, no quote', null, public_posts_list($decoder, ['since_id' => '0', 'limit' => '1'])['posts'][0]['quote']);
+
 test_group('rate limit');
 $t = 1_800_000_020;
 for ($i = 0; $i < PUBLIC_RATE_LIMIT_HITS; $i++) {

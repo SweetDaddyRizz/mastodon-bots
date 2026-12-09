@@ -237,10 +237,14 @@ function handle_create(array $account, array $actor, array $activity, string $bo
     $post = db_get("SELECT id, activity_id FROM posts WHERE activity_id = ?", [$refId]);
     if (!$post) return;
 
+    if (!empty($inReplyTo)) {
+        record_reply((int)$post['id'], $actorUri, $obj);
+    }
+
     if (!empty($quoteUrl) && $quoteUrl === $refId) {
         db_run(
             "INSERT OR IGNORE INTO quotes (post_id, actor_uri, activity_id) VALUES (?, ?, ?)",
-            [$post['id'], $actorUri, $activity['id'] ?? '']
+            [$post['id'], $actorUri, $obj['id'] ?? '']  // the quoting Note's id, which a later Delete names
         );
 
         // Auto-generate QuoteAuthorization stamp and notify the quoting server (FEP-044f)
@@ -306,8 +310,9 @@ function handle_delete_activity(array $account, array $actor, array $activity, s
             log_activity((int)$account['id'], 'in', 'Delete', $body, $actorUri, '', 'received');
         }
     } else {
-        // Remote post deletion — clean up any quote record for this activity
+        // Remote post deletion — clean up any quote or reply record for this activity
         db_run("DELETE FROM quotes WHERE activity_id = ? AND actor_uri = ?", [$objectId, $actorUri]);
+        forget_reply($objectId, $actorUri);
     }
 }
 

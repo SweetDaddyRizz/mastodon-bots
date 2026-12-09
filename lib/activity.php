@@ -410,6 +410,34 @@ function load_post_attachments(int $postId): array {
 }
 
 /**
+ * Record a remote reply to one of our posts. Only public and unlisted replies
+ * count, so a reply sent as a DM or to followers only never shows up in a
+ * public count.
+ */
+function record_reply(int $postId, string $actorUri, array $replyObject): void {
+    $objectId = $replyObject['id'] ?? '';
+    if (!is_string($objectId) || $objectId === '') return;
+
+    $audience = array_filter(
+        array_merge((array) ($replyObject['to'] ?? []), (array) ($replyObject['cc'] ?? [])),
+        'is_string'
+    );
+    if (!array_intersect([AP_PUBLIC, 'as:Public', 'Public'], $audience)) return;
+
+    db_run(
+        "INSERT OR IGNORE INTO replies (post_id, actor_uri, object_id) VALUES (?, ?, ?)",
+        [$postId, $actorUri, $objectId]
+    );
+}
+
+/**
+ * Drop a remote reply when its author deletes it.
+ */
+function forget_reply(string $objectId, string $actorUri): void {
+    db_run("DELETE FROM replies WHERE object_id = ? AND actor_uri = ?", [$objectId, $actorUri]);
+}
+
+/**
  * Build a full Create{Note} activity from a post DB row.
  */
 function post_to_create_activity(array $post, array $account): array {

@@ -92,7 +92,13 @@ function public_posts_list(array $account, array $query): array {
 
     // Lexicographic MAX works because every column holds 'Y-m-d H:i:s' UTC.
     $changedAt = "MAX(published_at, COALESCE(updated_at, ''), COALESCE(deleted_at, ''))";
-    $base      = "SELECT *, {$changedAt} AS changed_at FROM posts
+    $counts    = "(SELECT COUNT(*) FROM likes  WHERE post_id = posts.id) AS favourites_count,
+                  (SELECT COUNT(*) FROM boosts WHERE post_id = posts.id) AS reblogs_count,
+                  (SELECT COUNT(*) FROM quotes WHERE post_id = posts.id) AS quotes_count,
+                  (SELECT COUNT(*) FROM replies WHERE post_id = posts.id)
+                  + (SELECT COUNT(*) FROM posts r WHERE r.in_reply_to_id = posts.activity_id
+                       AND r.deleted_at IS NULL AND r.visibility IN ('public','unlisted')) AS replies_count";
+    $base      = "SELECT *, {$changedAt} AS changed_at, {$counts} FROM posts
                   WHERE account_id = ? AND visibility IN ('public','unlisted')";
     $params    = [(int) $account['id']];
 
@@ -175,5 +181,46 @@ function public_post_json(array $post, array $account): array {
             'mime_type' => $att['mime_type'],
             'alt'       => $att['alt_text'],
         ], load_post_attachments((int) $post['id'])),
+        'quote'            => $post['quote_url'] !== '' ? public_post_quote($post['quote_url']) : null,
+        'favourites_count' => (int) $post['favourites_count'],
+        'reblogs_count'    => (int) $post['reblogs_count'],
+        'replies_count'    => (int) $post['replies_count'],
+        'quotes_count'     => (int) $post['quotes_count'],
+    ];
+}
+
+/**
+ * The quoted post, when it is a public or unlisted post on this instance.
+ * Remote quotes aren't fetched, so they come back null; quote_url still
+ * links to them.
+ */
+function public_post_quote(string $quoteUrl): ?array {
+    $activityId = $quoteUrl;
+    // Accept the status page URL (/@user/ID) as well as the activity id.
+    $prefix = base_url() . '/@';
+    if (str_starts_with($quoteUrl, $prefix)
+        && preg_match('#^([a-zA-Z0-9_-]+)/([a-zA-Z0-9_-]+)$#', substr($quoteUrl, strlen($prefix)), $m)) {
+        $activityId = actor_url($m[1]) . '/statuses/' . $m[2];
+    }
+
+    $row = db_get(
+        "SELECT p.activity_id, p.content_raw, p.content_warning, p.published_at, a.username, a.display_name
+         FROM posts p JOIN accounts a ON a.id = p.account_id
+         WHERE p.activity_id = ? AND p.deleted_at IS NULL AND p.visibility IN ('public','unlisted')",
+        [$activityId]
+    );
+    if ($row === null) {
+        return null;
+    }
+
+    return [
+        'url'             => base_url() . '/@' . $row['username'] . '/' . basename($row['activity_id']),
+        'author'          => [
+            'name' => $row['display_name'] ?: $row['username'],
+            'acct' => $row['username'] . '@' . get_domain(),
+        ],
+        'content'         => $row['content_raw'],
+        'content_warning' => $row['content_warning'],
+        'published_at'    => ap_timestamp($row['published_at']),
     ];
 }

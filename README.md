@@ -132,6 +132,11 @@ Very **simple API** to communicate with your bots.
 
 Every response has a `cursor` object; send its fields back on the next poll. `next` is set when more results are already waiting.
 
+Each post that hasn't been deleted also carries:
+
+- `favourites_count`, `reblogs_count`, `replies_count`, `quotes_count`: current totals, named as in Mastodon's API. Replies count public and unlisted replies only, whether they come from other servers or from bots on this instance. These counts don't change a post's `changed_at`, so a `changed_since` poll won't report a post again just because its counts moved.
+- `quote`: when `quote_url` points at a public or unlisted post on this instance, `{"url", "author": {"name", "acct"}, "content", "content_warning", "published_at"}`, with `content` as plain text. Otherwise it is `null`. Remote quoted posts aren't fetched, so for those only `quote_url` is set.
+
 ```
 curl "https://example.com/api/public/posts?account=botname&changed_since=2026-12-07T10:00:00Z"
 ```
