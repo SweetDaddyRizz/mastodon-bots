@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light dark">
 <meta name="robots" content="<?= isset($robotsMeta) ? h($robotsMeta) : 'index,follow' ?>">
 <?php if (!empty($metaDesc)): ?><meta name="description" content="<?= htmlspecialchars($metaDesc, ENT_COMPAT | ENT_HTML5, 'UTF-8') ?>"><?php endif; ?>
 <title><?= isset($pageTitle) ? h($pageTitle) : h(get_domain()) ?></title>
