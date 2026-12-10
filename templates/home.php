@@ -42,13 +42,14 @@ require BASE_PATH . '/templates/layout.php';
     $avatar = !empty($acc['avatar_path'])
         ? base_url() . '/uploads/avatars/' . $acc['avatar_path']
         : null;
-    $postCount = (int)(db_get("SELECT COUNT(*) as c FROM posts WHERE account_id = ? AND deleted_at IS NULL", [$acc['id']])['c'] ?? 0);
+    $postCount = (int)(db_get("SELECT COUNT(*) as c FROM posts WHERE account_id = ? AND deleted_at IS NULL AND visibility IN ('public','unlisted')", [$acc['id']])['c'] ?? 0);
     $followerCount = (int)(db_get("SELECT COUNT(*) as c FROM followers WHERE account_id = ? AND accepted = 1", [$acc['id']])['c'] ?? 0);
   ?>
   <?php
     $recentPosts = db_all(
-        "SELECT p.id, p.content_html, p.published_at FROM posts p
+        "SELECT p.id, p.content_html, p.published_at, p.language FROM posts p
          WHERE p.account_id = ? AND p.deleted_at IS NULL AND p.visibility = 'public'
+           AND COALESCE(p.in_reply_to_id, '') = ''
          ORDER BY p.published_at DESC LIMIT 3",
         [$acc['id']]
     );
@@ -61,7 +62,8 @@ require BASE_PATH . '/templates/layout.php';
     }
     unset($rp);
   ?>
-  <a href="<?= h(profile_url($acc['username'])) ?>" class="card bot-card-link">
+  <?php // Only the name is a link; CSS stretches it over the card so the whole card stays clickable. ?>
+  <article class="card bot-card">
     <div class="bot-card-header">
       <?php if ($avatar): ?>
       <img src="<?= h($avatar) ?>" alt="" class="bot-avatar">
@@ -71,7 +73,7 @@ require BASE_PATH . '/templates/layout.php';
       </div>
       <?php endif; ?>
       <div>
-        <h2 class="bot-name"><?= h($acc['display_name'] ?: $acc['username']) ?></h2>
+        <h2 class="bot-name"><a href="<?= h(profile_url($acc['username'])) ?>" class="bot-card-link"><?= h($acc['display_name'] ?: $acc['username']) ?></a></h2>
         <div class="bot-handle">@<?= h($acc['username']) ?>@<?= h($domain) ?></div>
         <div class="bot-stats"><?= $postCount ?> posts · <?= $followerCount ?> followers</div>
       </div>
@@ -80,26 +82,21 @@ require BASE_PATH . '/templates/layout.php';
     <p class="bot-bio"><?= h(mb_substr($acc['bio'], 0, 120)) ?><?= mb_strlen($acc['bio']) > 120 ? '…' : '' ?></p>
     <?php endif; ?>
     <?php if (!empty($recentPosts)): ?>
-    <table class="posts-table">
+    <h3 class="visually-hidden">Recent posts</h3>
+    <ul class="recent-posts">
       <?php foreach ($recentPosts as $rp): ?>
-      <tr>
+      <li>
         <?php if ($rp['thumb']): ?>
-        <td class="col-thumb">
-          <img src="<?= h($rp['thumb']['file_url']) ?>" alt="">
-        </td>
+        <img src="<?= h($rp['thumb']['file_url']) ?>" alt="" loading="lazy" class="recent-thumb">
         <?php endif; ?>
-        <td class="col-content">
-          <?php $_plain = html_entity_decode(strip_tags($rp['content_html']), ENT_QUOTES | ENT_HTML5, 'UTF-8'); ?>
-          <?= h(mb_substr($_plain, 0, 80)) ?><?= mb_strlen($_plain) > 80 ? '…' : '' ?>
-        </td>
-        <td class="col-time">
-          <?= h(format_datetime($rp['published_at'], 'M j')) ?>
-        </td>
-      </tr>
+        <?php $_plain = html_entity_decode(strip_tags($rp['content_html']), ENT_QUOTES | ENT_HTML5, 'UTF-8'); ?>
+        <span class="recent-text" lang="<?= h(post_lang($rp)) ?>"><?= h(mb_substr($_plain, 0, 80)) ?><?= mb_strlen($_plain) > 80 ? '…' : '' ?></span>
+        <time class="recent-time" datetime="<?= h(ap_timestamp($rp['published_at'])) ?>"><?= h(format_datetime($rp['published_at'], 'M j')) ?></time>
+      </li>
       <?php endforeach; ?>
-    </table>
+    </ul>
     <?php endif; ?>
-  </a>
+  </article>
   <?php endforeach; ?>
 </div>
 <?php endif; ?>

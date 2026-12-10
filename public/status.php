@@ -101,7 +101,7 @@ require BASE_PATH . '/templates/layout.php';
 echo '<div class="back-nav"><a href="' . h(profile_url($username)) . '" class="btn btn-secondary btn-sm">← Back to profile</a></div>';
 $_h1Text = trim(strtok(html_entity_decode(strip_tags($post['content_html']), ENT_QUOTES | ENT_HTML5, 'UTF-8'), "\n"));
 if (empty($_h1Text)) $_h1Text = $account['display_name'] ?: $account['username'];
-echo '<h1 class="post-detail-heading">' . h(mb_substr($_h1Text, 0, 120)) . '</h1>';
+echo '<h1 class="post-detail-heading" lang="' . h(post_lang($post)) . '">' . h(mb_substr($_h1Text, 0, 120)) . '</h1>';
 
 echo '<div class="thread">';
 $_detailPost = $post;

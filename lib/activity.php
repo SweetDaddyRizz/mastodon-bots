@@ -433,6 +433,28 @@ function post_card_select(): string {
 }
 
 /**
+ * Paging for newest-first post lists: the SQL condition (on alias p) for posts
+ * older than post $maxId, and its parameters. A missing or unknown id gives
+ * no condition, so a bad link shows the first page rather than an error.
+ */
+function older_than_condition(string $maxId): array {
+    $cursor = ctype_digit($maxId)
+        ? db_get("SELECT id, published_at FROM posts WHERE id = ?", [(int)$maxId])
+        : null;
+    if (!$cursor) return ['', []];
+    return [
+        " AND (p.published_at < ? OR (p.published_at = ? AND p.id < ?))",
+        [$cursor['published_at'], $cursor['published_at'], (int)$cursor['id']],
+    ];
+}
+
+/** The post's language as a safe HTML lang value, "en" when unset or malformed. */
+function post_lang(array $post): string {
+    $lang = (string)($post['language'] ?? '');
+    return preg_match('/^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$/', $lang) ? $lang : 'en';
+}
+
+/**
  * The local post a reply target names, whether it is the post's activity id
  * (/users/NAME/statuses/ID) or its web page (/@NAME/ID). Only live public and
  * unlisted posts are returned, so a thread never exposes a private post.

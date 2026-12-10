@@ -10,6 +10,9 @@ require BASE_PATH . '/templates/layout.php';
   <?php foreach ($posts as $post):
     require BASE_PATH . '/templates/post_card.php';
   endforeach; ?>
+  <?php if ($olderUrl): ?>
+  <nav class="pager"><a href="<?= h($olderUrl) ?>" class="btn btn-secondary">Older posts</a></nav>
+  <?php endif; ?>
 <?php endif; ?>
 
 <?php require BASE_PATH . '/templates/layout_end.php'; ?>

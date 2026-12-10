@@ -72,7 +72,7 @@ require BASE_PATH . '/templates/layout.php';
       <?php
         $followerCount = (int)(db_get("SELECT COUNT(*) as c FROM followers WHERE account_id = ? AND accepted = 1", [$account['id']])['c'] ?? 0);
         $followingCount = (int)(db_get("SELECT COUNT(*) as c FROM following WHERE account_id = ?", [$account['id']])['c'] ?? 0);
-        $postCount = (int)(db_get("SELECT COUNT(*) as c FROM posts WHERE account_id = ? AND deleted_at IS NULL", [$account['id']])['c'] ?? 0);
+        $postCount = (int)(db_get("SELECT COUNT(*) as c FROM posts WHERE account_id = ? AND deleted_at IS NULL AND visibility IN ('public','unlisted')", [$account['id']])['c'] ?? 0);
       ?>
       <div><strong><?= $postCount ?></strong> posts</div>
       <div><strong><?= $followerCount ?></strong> followers · <strong><?= $followingCount ?></strong> following</div>
@@ -138,6 +138,9 @@ require BASE_PATH . '/templates/layout.php';
     $post['avatar_path']  = $account['avatar_path'];
     require BASE_PATH . '/templates/post_card.php';
   endforeach; ?>
+  <?php if ($olderUrl): ?>
+  <nav class="pager"><a href="<?= h($olderUrl) ?>" class="btn btn-secondary">Older posts</a></nav>
+  <?php endif; ?>
 <?php endif; ?>
 
 <?php require BASE_PATH . '/templates/layout_end.php'; ?>

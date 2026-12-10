@@ -34,14 +34,22 @@ if (($_GET['_route'] ?? '') !== 'profile') {
 // Otherwise serve HTML profile. Replies live in their thread on the status
 // page, so the default tab leaves them out, as Mastodon does.
 $withReplies = !empty($_GET['with_replies']);
+[$olderSql, $olderParams] = older_than_condition((string)($_GET['max_id'] ?? ''));
 $posts = db_all(
     post_card_select() . "
      WHERE p.account_id = ? AND p.deleted_at IS NULL AND p.visibility IN ('public','unlisted')"
-     . ($withReplies ? '' : " AND COALESCE(p.in_reply_to_id, '') = ''") . "
-     ORDER BY p.published_at DESC
-     LIMIT 20",
-    [$account['id']]
+     . ($withReplies ? '' : " AND COALESCE(p.in_reply_to_id, '') = ''") . $olderSql . "
+     ORDER BY p.published_at DESC, p.id DESC
+     LIMIT 21",
+    [$account['id'], ...$olderParams]
 );
+$olderUrl = null;
+if (count($posts) > 20) {
+    array_pop($posts);
+    $olderUrl = profile_url($username) . '?' . http_build_query(
+        ($withReplies ? ['with_replies' => 1] : []) + ['max_id' => end($posts)['id']]
+    );
+}
 
 foreach ($posts as &$post) {
     $post['attachments'] = load_post_attachments((int)$post['id']);

@@ -11,6 +11,9 @@ $_parent    = null;
 if (!empty($post['in_reply_to_id']) && empty($parentShown)) {
     $_parent = find_local_post_by_url($post['in_reply_to_id']);
 }
+// Marks the post's own language so screen readers pronounce it correctly.
+$_lang      = post_lang($post);
+$_hasCw     = !empty($post['content_warning']);
 $avatar = !empty($post['avatar_path'])
     ? base_url() . '/uploads/avatars/' . $post['avatar_path']
     : 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="%231877f2"/><text x="50%" y="55%" font-size="20" text-anchor="middle" fill="white">' . strtoupper(substr($post['username'] ?? 'B', 0, 1)) . '</text></svg>';
@@ -18,8 +21,7 @@ $avatar = !empty($post['avatar_path'])
 <article class="card post-card<?= $_isDetail ? ' post-card--focus' : '' ?><?= $_depth ? ' post-card--reply' : '' ?>"
          id="post-<?= h((string)$post['id']) ?>"<?= $_depth ? ' style="--thread-depth: ' . $_depth . '"' : '' ?>>
   <div class="post-body">
-    <img src="<?= h($avatar) ?>" alt="<?= h($post['display_name'] ?? $post['username'] ?? '') ?>"
-         class="post-avatar">
+    <img src="<?= h($avatar) ?>" alt="" class="post-avatar">
     <div class="post-content">
       <div class="post-meta">
         <a href="<?= h(profile_url($post['username'] ?? '')) ?>" class="post-author">
@@ -27,20 +29,9 @@ $avatar = !empty($post['avatar_path'])
         </a>
         <span class="post-handle">@<?= h($post['username'] ?? '') ?>@<?= h(get_domain()) ?></span>
         <a href="<?= h($_postUrl) ?>" class="post-time">
-          <?= h(format_datetime($post['published_at'] ?? null, 'M j, Y g:i A')) ?>
+          <time datetime="<?= h(ap_timestamp($post['published_at'] ?? null)) ?>"><?= h(format_datetime($post['published_at'] ?? null, 'M j, Y g:i A')) ?></time>
         </a>
       </div>
-
-      <?php if (!empty($post['content_warning'])): ?>
-      <details class="cw-details">
-        <summary class="cw-summary">
-          <span aria-hidden="true">⚠️</span> <?= h($post['content_warning']) ?>
-        </summary>
-        <div class="post-content-body"><?= $post['content_html'] ?></div>
-      </details>
-      <?php else: ?>
-      <div class="post-content-body"><?= $post['content_html'] ?></div>
-      <?php endif; ?>
 
       <?php if ($_parent): ?>
       <div class="post-reply-indicator">
@@ -51,6 +42,16 @@ $avatar = !empty($post['avatar_path'])
         <span aria-hidden="true">↩</span> Reply to <a href="<?= h($post['in_reply_to_id']) ?>"><?= h($post['in_reply_to_id']) ?></a>
       </div>
       <?php endif; ?>
+
+      <?php // A content warning hides everything sensitive: text, quote and media. ?>
+      <?php if ($_hasCw): ?>
+      <details class="cw-details">
+        <summary class="cw-summary">
+          <span aria-hidden="true">⚠️</span> <span lang="<?= h($_lang) ?>"><?= h($post['content_warning']) ?></span>
+        </summary>
+      <?php endif; ?>
+
+      <div class="post-content-body" lang="<?= h($_lang) ?>"><?= $post['content_html'] ?></div>
 
       <?php if (!empty($post['quote_url'])): ?>
       <div class="post-quote-box">
@@ -66,14 +67,17 @@ $avatar = !empty($post['avatar_path'])
               <a href="<?= h($att['file_url']) ?>" target="_blank" rel="noopener">
                 <img src="<?= h($att['file_url']) ?>"
                      alt="<?= h($att['alt_text']) ?>"
+                     <?php if (!empty($att['width']) && !empty($att['height'])): ?>width="<?= (int)$att['width'] ?>" height="<?= (int)$att['height'] ?>"<?php endif; ?>
+                     loading="lazy"
                      class="media-img">
               </a>
               <?php if (!empty($att['alt_text'])): ?>
-              <figcaption class="media-caption"><?= h($att['alt_text']) ?></figcaption>
+              <?php // Screen readers already get this as the alt text. ?>
+              <figcaption class="media-caption" aria-hidden="true"><?= h($att['alt_text']) ?></figcaption>
               <?php endif; ?>
             </figure>
           <?php elseif (str_starts_with($att['mime_type'], 'video/')): ?>
-            <video controls class="media-video">
+            <video controls preload="metadata" class="media-video">
               <source src="<?= h($att['file_url']) ?>" type="<?= h($att['mime_type']) ?>">
             </video>
           <?php elseif (str_starts_with($att['mime_type'], 'audio/')): ?>
@@ -83,6 +87,10 @@ $avatar = !empty($post['avatar_path'])
           <?php endif; ?>
         <?php endforeach; ?>
       </div>
+      <?php endif; ?>
+
+      <?php if ($_hasCw): ?>
+      </details>
       <?php endif; ?>
 
       <div class="post-footer">

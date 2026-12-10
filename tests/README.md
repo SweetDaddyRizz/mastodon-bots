@@ -30,6 +30,7 @@ default timezone stay isolated. Exit status is non-zero if anything fails.
 | `test_auth.php` | Admin login brute force; bot username enumeration via response timing |
 | `test_public_posts.php` | The public posts API leaking private/direct posts, skipping or repeating posts across pages, missing edits and deletes, or storing client addresses; outbox `min_id` paging skipping posts |
 | `test_threads.php` | Replies listed as separate posts on the profile instead of in their thread; threads exposing followers-only posts; reply loops |
+| `test_web_pages.php` | Media showing past a content warning; post counts revealing private posts; posts unreachable past the first page; replies on the homepage; missing `lang`, `<time>` and decorative-image markup |
 | `test_note_language.php` | Post language not reaching other servers (missing `contentMap`/`summaryMap`) |
 | `test_media_redirect.php` | Open redirect and header injection on media upload |
 
