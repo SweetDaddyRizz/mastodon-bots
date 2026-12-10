@@ -24,6 +24,7 @@ require_once LIB_PATH . '/deliver.php';
 require_once LIB_PATH . '/http_sig.php';
 require_once LIB_PATH . '/logger.php';
 require_once LIB_PATH . '/media_helper.php';
+require_once LIB_PATH . '/posting.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -114,57 +115,17 @@ function api_create_post(array $account): void {
         exit;
     }
 
-    $domain = get_domain();
-    $parsed = autolink_content($content, $domain);
-    resolve_mentions($parsed['mentions']);
+    $created = create_post($account, [
+        'content'         => $content,
+        'content_warning' => $cw,
+        'visibility'      => $visibility,
+        'in_reply_to'     => $inReplyTo,
+        'quote_url'       => $quoteUrl,
+        'language'        => $language,
+        'media_ids'       => $mediaIds,
+    ]);
 
-    $activityId = new_activity_id($account['username']);
-
-    db_run(
-        "INSERT INTO posts
-            (account_id, activity_id, content_raw, content_html, content_warning,
-             visibility, in_reply_to_id, quote_url, language)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [
-            $account['id'], $activityId, $content, $parsed['html'], $cw,
-            $visibility, $inReplyTo, $quoteUrl, $language,
-        ]
-    );
-    $postId = db_last_id();
-
-    foreach ($mediaIds as $mid) {
-        db_run(
-            "UPDATE media_attachments SET post_id = ? WHERE id = ? AND account_id = ? AND post_id IS NULL",
-            [$postId, $mid, $account['id']]
-        );
-    }
-    foreach ($parsed['hashtags'] as $tag) {
-        db_run("INSERT INTO hashtags (post_id, tag) VALUES (?, ?)", [$postId, $tag]);
-    }
-    foreach ($parsed['mentions'] as $m) {
-        db_run("INSERT INTO mentions (post_id, actor_uri, username) VALUES (?, ?, ?)", [$postId, $m['actor_uri'], $m['username']]);
-    }
-
-    $post        = db_get("SELECT * FROM posts WHERE id = ?", [$postId]);
-    $attachments = load_post_attachments($postId);
-    $tags        = load_post_tags($postId);
-    $note        = build_note($post, $account, $attachments, $tags);
-    $create      = build_create($note, $account);
-
-    $extraInboxes = [];
-    if ($visibility === 'direct') {
-        foreach ($parsed['mentions'] as $m) {
-            if (!str_starts_with($m['actor_uri'], 'acct:')) {
-                $info  = resolve_actor_inbox($m['actor_uri']);
-                $inbox = $info['shared_inbox'] ?: $info['inbox'];
-                if ($inbox) $extraInboxes[] = $inbox;
-            }
-        }
-    }
-
-    deliver_to_followers($create, $account, $extraInboxes);
-
-    echo json_encode(['id' => $postId, 'activity_id' => $activityId, 'status' => 'created']);
+    echo json_encode(['id' => $created['id'], 'activity_id' => $created['activity_id'], 'status' => 'created']);
 }
 
 function api_edit_post(array $account): void {
@@ -181,31 +142,7 @@ function api_edit_post(array $account): void {
     $content = trim($data['content'] ?? $post['content_raw']);
     $cw      = trim($data['content_warning'] ?? $post['content_warning']);
 
-    $domain = get_domain();
-    $parsed = autolink_content($content, $domain);
-    resolve_mentions($parsed['mentions']);
-
-    db_run(
-        "UPDATE posts SET content_raw = ?, content_html = ?, content_warning = ?, updated_at = datetime('now')
-         WHERE id = ?",
-        [$content, $parsed['html'], $cw, $postId]
-    );
-
-    db_run("DELETE FROM hashtags WHERE post_id = ?", [$postId]);
-    db_run("DELETE FROM mentions WHERE post_id = ?", [$postId]);
-    foreach ($parsed['hashtags'] as $tag) {
-        db_run("INSERT INTO hashtags (post_id, tag) VALUES (?, ?)", [$postId, $tag]);
-    }
-    foreach ($parsed['mentions'] as $m) {
-        db_run("INSERT INTO mentions (post_id, actor_uri, username) VALUES (?, ?, ?)", [$postId, $m['actor_uri'], $m['username']]);
-    }
-
-    $updatedPost = db_get("SELECT * FROM posts WHERE id = ?", [$postId]);
-    $attachments = load_post_attachments($postId);
-    $tags        = load_post_tags($postId);
-    $note        = build_note($updatedPost, $account, $attachments, $tags);
-    $update      = build_update($note, $account);
-    deliver_to_followers($update, $account);
+    edit_post($account, $post, $content, $cw);
 
     echo json_encode(['id' => $postId, 'status' => 'updated']);
 }
@@ -221,7 +158,7 @@ function api_delete_post(array $account): void {
     }
 
     $delete = build_delete($post['activity_id'], $account);
-    deliver_to_followers($delete, $account);
+    deliver_to_followers($delete, $account, post_mention_inboxes($postId, $account));
     delete_post_media($postId, (int)$account['id']);
     db_run("UPDATE posts SET deleted_at = datetime('now') WHERE id = ?", [$postId]);
 

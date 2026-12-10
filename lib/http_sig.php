@@ -315,44 +315,55 @@ function http_sig_activity_actor_matches(array $actor, array $activity): bool
  */
 function fetch_remote_actor(string $uri, ?array $signAs = null): ?array
 {
+    return fetch_remote_object($uri, $signAs);
+}
+
+/**
+ * Fetch any remote ActivityPub object (actor, Note, …) by URI, with the same
+ * SSRF guard, #fragment stripping and signed retry as fetch_remote_actor().
+ * A web page URL works too where the server does content negotiation, as
+ * Mastodon does for /@user/123.
+ */
+function fetch_remote_object(string $uri, ?array $signAs = null): ?array
+{
     // Strip fragment (e.g. #main-key)
-    $actorUri = (string) preg_replace('/#.*$/', '', $uri);
+    $objectUri = (string) preg_replace('/#.*$/', '', $uri);
 
     static $cache = [];
-    if (array_key_exists($actorUri, $cache))
-        return $cache[$actorUri];
+    if (array_key_exists($objectUri, $cache))
+        return $cache[$objectUri];
 
     $headers = [
         'Accept: application/activity+json, application/ld+json',
         'User-Agent: ActivityPub-Bot/1.0 (+' . base_url() . ')',
     ];
-    $result = url_guard_request($actorUri, 'GET', $headers, null, 10);
+    $result = url_guard_request($objectUri, 'GET', $headers, null, 10);
 
     if (in_array($result['status'], [401, 403], true)) {
         $signAs ??= db_get(
             "SELECT * FROM accounts WHERE private_key IS NOT NULL AND private_key != '' ORDER BY id LIMIT 1"
         );
         if ($signAs !== null) {
-            foreach (http_sig_sign_get($actorUri, $signAs) as $k => $v) {
+            foreach (http_sig_sign_get($objectUri, $signAs) as $k => $v) {
                 $headers[] = "{$k}: {$v}";
             }
-            $result = url_guard_request($actorUri, 'GET', $headers, null, 10);
+            $result = url_guard_request($objectUri, 'GET', $headers, null, 10);
         }
     }
 
     if ($result['status'] !== 200) {
-        $cache[$actorUri] = null;
+        $cache[$objectUri] = null;
         return null;
     }
 
-    $actor = json_decode($result['body'], true);
-    if (!is_array($actor)) {
-        $cache[$actorUri] = null;
+    $object = json_decode($result['body'], true);
+    if (!is_array($object)) {
+        $cache[$objectUri] = null;
         return null;
     }
 
-    $cache[$actorUri] = $actor;
-    return $actor;
+    $cache[$objectUri] = $object;
+    return $object;
 }
 
 /**

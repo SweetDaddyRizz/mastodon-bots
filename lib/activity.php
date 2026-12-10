@@ -464,19 +464,27 @@ function post_lang(array $post): string {
  * unlisted posts are returned, so a thread never exposes a private post.
  */
 function find_local_post_by_url(string $url): ?array {
+    $activityId = local_activity_id_from_url($url);
+    if ($activityId === null) return null;
+    return db_get(
+        post_card_select() . " WHERE p.activity_id = ? AND p.deleted_at IS NULL
+                                AND p.visibility IN ('public','unlisted')",
+        [$activityId]
+    );
+}
+
+/**
+ * The activity id a URL on this server names (/users/NAME/statuses/ID as is,
+ * /@NAME/ID translated), or null for a URL on another server.
+ */
+function local_activity_id_from_url(string $url): ?string {
     if ($url === '') return null;
     $prefix = base_url() . '/@';
     if (str_starts_with($url, $prefix)
         && preg_match('#^([a-zA-Z0-9_-]+)/([a-zA-Z0-9_-]+)$#', substr($url, strlen($prefix)), $m)) {
-        $url = actor_url($m[1]) . '/statuses/' . $m[2];
-    } elseif (!str_starts_with($url, base_url() . '/users/')) {
-        return null;
+        return actor_url($m[1]) . '/statuses/' . $m[2];
     }
-    return db_get(
-        post_card_select() . " WHERE p.activity_id = ? AND p.deleted_at IS NULL
-                                AND p.visibility IN ('public','unlisted')",
-        [$url]
-    );
+    return str_starts_with($url, base_url() . '/users/') ? $url : null;
 }
 
 /**

@@ -42,72 +42,16 @@ if ($postAction === 'create' && is_post()) {
         }
         redirect(admin_url('post/' . $botId));
     } else {
-        $domain  = get_domain();
-        $parsed  = autolink_content($content, $domain);
-        resolve_mentions($parsed['mentions']);
-
-        $activityId = new_activity_id($account['username']);
-
-        db_run(
-            "INSERT INTO posts
-                (account_id, activity_id, content_raw, content_html, content_warning,
-                 visibility, in_reply_to_id, quote_url, language)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            [
-                $account['id'],
-                $activityId,
-                $content,
-                $parsed['html'],
-                $cw,
-                $visibility,
-                $inReplyTo,
-                $quoteUrl,
-                $language,
-            ]
-        );
-        $newPostId = db_last_id();
-
-        // Attach media
-        foreach ($mediaIds as $mid) {
-            db_run(
-                "UPDATE media_attachments SET post_id = ? WHERE id = ? AND account_id = ? AND post_id IS NULL",
-                [$newPostId, $mid, $account['id']]
-            );
-        }
-
-        // Store hashtags
-        foreach ($parsed['hashtags'] as $tag) {
-            db_run("INSERT INTO hashtags (post_id, tag) VALUES (?, ?)", [$newPostId, $tag]);
-        }
-
-        // Store + resolve mentions
-        foreach ($parsed['mentions'] as $m) {
-            db_run(
-                "INSERT INTO mentions (post_id, actor_uri, username) VALUES (?, ?, ?)",
-                [$newPostId, $m['actor_uri'], $m['username']]
-            );
-        }
-
-        // Build and deliver Create{Note}
-        $post        = db_get("SELECT * FROM posts WHERE id = ?", [$newPostId]);
-        $attachments = load_post_attachments($newPostId);
-        $tags        = load_post_tags($newPostId);
-        $note        = build_note($post, $account, $attachments, $tags);
-        $create      = build_create($note, $account);
-
-        // For DMs, also add mentioned actors' inboxes
-        $extraInboxes = [];
-        if ($visibility === 'direct') {
-            foreach ($parsed['mentions'] as $m) {
-                if (!str_starts_with($m['actor_uri'], 'acct:')) {
-                    $info = resolve_actor_inbox($m['actor_uri']);
-                    $inbox = $info['shared_inbox'] ?: $info['inbox'];
-                    if ($inbox) $extraInboxes[] = $inbox;
-                }
-            }
-        }
-
-        deliver_to_followers($create, $account, $extraInboxes);
+        require_once LIB_PATH . '/posting.php';
+        create_post($account, [
+            'content'         => $content,
+            'content_warning' => $cw,
+            'visibility'      => $visibility,
+            'in_reply_to'     => $inReplyTo,
+            'quote_url'       => $quoteUrl,
+            'language'        => $language,
+            'media_ids'       => $mediaIds,
+        ]);
 
         redirect(admin_url('post/' . $botId . '?created=1'));
     }
@@ -123,33 +67,8 @@ if ($postAction === 'edit' && $postId && is_post()) {
     $content = trim($_POST['content'] ?? '');
     $cw      = trim($_POST['content_warning'] ?? '');
 
-    $domain = get_domain();
-    $parsed = autolink_content($content, $domain);
-    resolve_mentions($parsed['mentions']);
-
-    db_run(
-        "UPDATE posts SET content_raw = ?, content_html = ?, content_warning = ?, updated_at = datetime('now')
-         WHERE id = ?",
-        [$content, $parsed['html'], $cw, $postId]
-    );
-
-    // Refresh hashtags and mentions
-    db_run("DELETE FROM hashtags WHERE post_id = ?", [$postId]);
-    db_run("DELETE FROM mentions WHERE post_id = ?", [$postId]);
-    foreach ($parsed['hashtags'] as $tag) {
-        db_run("INSERT INTO hashtags (post_id, tag) VALUES (?, ?)", [$postId, $tag]);
-    }
-    foreach ($parsed['mentions'] as $m) {
-        db_run("INSERT INTO mentions (post_id, actor_uri, username) VALUES (?, ?, ?)", [$postId, $m['actor_uri'], $m['username']]);
-    }
-
-    // Send Update activity
-    $updatedPost = db_get("SELECT * FROM posts WHERE id = ?", [$postId]);
-    $attachments = load_post_attachments($postId);
-    $tags        = load_post_tags($postId);
-    $note        = build_note($updatedPost, $account, $attachments, $tags);
-    $update      = build_update($note, $account);
-    deliver_to_followers($update, $account);
+    require_once LIB_PATH . '/posting.php';
+    edit_post($account, $post, $content, $cw);
 
     redirect(admin_url('post/' . $botId . '?updated=1'));
 }
@@ -161,8 +80,9 @@ if ($postAction === 'delete' && $postId && is_post()) {
     $post = db_get("SELECT * FROM posts WHERE id = ? AND account_id = ?", [$postId, $account['id']]);
     if ($post) {
         // Send Delete activity before removing
+        require_once LIB_PATH . '/posting.php';
         $delete = build_delete($post['activity_id'], $account);
-        deliver_to_followers($delete, $account);
+        deliver_to_followers($delete, $account, post_mention_inboxes((int)$post['id'], $account));
 
         // Remove media files
         delete_post_media($postId, (int)$account['id']);

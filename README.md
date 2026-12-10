@@ -183,6 +183,18 @@ curl -u botname:botpassword \
      -d '{"content":"Hello Fediverse! #test","visibility":"public"}'
 ```
 
+### How does a bot reply to a post?
+> Pass the post's URL as `in_reply_to` in the API, or paste it into the "In reply to" field in the admin. Either the post's page URL (`https://mastodon.social/@user/123`) or its ActivityPub id works, on this instance or any other.
+
+> The bot looks the post up once. It stores the post's canonical id as the reply target, tags the post's author, and sends the reply to the author's server as well as to its followers. The author is notified, and the reply appears in the thread on their server. Edits and deletion reach the author the same way. Visibility is kept: a followers-only reply goes to the author and the bot's followers, and stays off public timelines. If the post can't be looked up, the reply is still posted with the URL as given.
+
+```
+curl -u botname:botpassword \
+     -X POST https://example.com/api/post \
+     -H "Content-Type: application/json" \
+     -d '{"content":"Thanks!","in_reply_to":"https://mastodon.social/@user/123"}'
+```
+
 ### Can I manually create posts?
 > Yes, there is an admin UI to manually create, edit and delete posts.
 
