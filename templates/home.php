@@ -37,7 +37,9 @@ require BASE_PATH . '/templates/layout.php';
 <?php if (empty($accounts)): ?>
 <div class="card empty-state">No bots yet.</div>
 <?php else: ?>
-<div class="bots-grid">
+<section aria-labelledby="bots-heading">
+<h2 id="bots-heading" class="visually-hidden">Bots</h2>
+<ul class="bots-grid">
   <?php foreach ($accounts as $acc):
     $avatar = !empty($acc['avatar_path'])
         ? base_url() . '/uploads/avatars/' . $acc['avatar_path']
@@ -63,17 +65,18 @@ require BASE_PATH . '/templates/layout.php';
     unset($rp);
   ?>
   <?php // Only the name is a link; CSS stretches it over the card so the whole card stays clickable. ?>
+  <li>
   <article class="card bot-card">
     <div class="bot-card-header">
       <?php if ($avatar): ?>
       <img src="<?= h($avatar) ?>" alt="" class="bot-avatar">
       <?php else: ?>
-      <div class="bot-avatar-placeholder">
+      <div class="bot-avatar-placeholder" aria-hidden="true">
         <?= strtoupper(substr($acc['username'], 0, 1)) ?>
       </div>
       <?php endif; ?>
       <div>
-        <h2 class="bot-name"><a href="<?= h(profile_url($acc['username'])) ?>" class="bot-card-link"><?= h($acc['display_name'] ?: $acc['username']) ?></a></h2>
+        <h3 class="bot-name"><a href="<?= h(profile_url($acc['username'])) ?>" class="bot-card-link"><?= h($acc['display_name'] ?: $acc['username']) ?></a></h3>
         <div class="bot-handle">@<?= h($acc['username']) ?>@<?= h($domain) ?></div>
         <div class="bot-stats"><?= $postCount ?> posts · <?= $followerCount ?> followers</div>
       </div>
@@ -82,7 +85,7 @@ require BASE_PATH . '/templates/layout.php';
     <p class="bot-bio"><?= h(mb_substr($acc['bio'], 0, 120)) ?><?= mb_strlen($acc['bio']) > 120 ? '…' : '' ?></p>
     <?php endif; ?>
     <?php if (!empty($recentPosts)): ?>
-    <h3 class="visually-hidden">Recent posts</h3>
+    <h4 class="visually-hidden">Recent posts</h4>
     <ul class="recent-posts">
       <?php foreach ($recentPosts as $rp): ?>
       <li>
@@ -97,8 +100,10 @@ require BASE_PATH . '/templates/layout.php';
     </ul>
     <?php endif; ?>
   </article>
+  </li>
   <?php endforeach; ?>
-</div>
+</ul>
+</section>
 <?php endif; ?>
 
 <?php require BASE_PATH . '/templates/layout_end.php'; ?>

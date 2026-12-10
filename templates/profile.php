@@ -58,7 +58,7 @@ require BASE_PATH . '/templates/layout.php';
            class="profile-avatar">
     </a>
     <?php else: ?>
-    <div class="profile-avatar-placeholder">
+    <div class="profile-avatar-placeholder" aria-hidden="true">
       <?= strtoupper(substr($account['username'], 0, 1)) ?>
     </div>
     <?php endif; ?>

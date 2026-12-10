@@ -113,8 +113,13 @@ $home = render_page($dir, 'public/home.php', [], '/');
 check('replies left out of recent posts', !str_contains($home, 'post 26'));
 check('recent posts are the newest top-level ones', str_contains($home, 'post 29') && str_contains($home, 'post 25'));
 check('private posts left out', !str_contains($home, 'post 27') && !str_contains($home, 'post 28'));
-check('bot name is the link, not the whole card', str_contains($home, '<h2 class="bot-name"><a href="https://bot.example/@decoder" class="bot-card-link">')
+check('bot list has its own heading and is a list', str_contains($home, '<h2 id="bots-heading" class="visually-hidden">Bots</h2>')
+    && str_contains($home, '<ul class="bots-grid">'));
+check('main content is a landmark', str_contains($home, '<main class="container">') && str_contains($home, '</main>'));
+check('bot name is the link, not the whole card', str_contains($home, '<h3 class="bot-name"><a href="https://bot.example/@decoder" class="bot-card-link">')
     && !preg_match('#<a [^>]*class="card#', $home));
+check('placeholder avatar letter hidden from screen readers', str_contains($home, '<div class="bot-avatar-placeholder" aria-hidden="true">')
+    && str_contains($profile, '<div class="profile-avatar-placeholder" aria-hidden="true">'));
 check('recent posts are a list', str_contains($home, '<ul class="recent-posts">') && !str_contains($home, '<table'));
 check('homepage count matches the profile', str_contains($home, '28 posts'));
 
