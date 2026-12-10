@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/helpers.php';
+require_once __DIR__ . '/autolink.php';
 
 const AP_PUBLIC  = 'https://www.w3.org/ns/activitystreams#Public';
 const AP_CONTEXT = [
@@ -46,7 +47,10 @@ function build_actor(array $account): array {
         'outbox'                    => outbox_url($u),
         'preferredUsername'         => $u,
         'name'                      => $account['display_name'] ?: $u,
-        'summary'                   => nl2br(htmlspecialchars($account['bio'] ?? '', ENT_QUOTES | ENT_HTML5, 'UTF-8')),
+        // Same HTML as the web profile: paragraphs and <br> with no raw
+        // newlines (nl2br kept the textarea's \r\n, which other servers
+        // rendered as extra blank lines), plus clickable links and tags.
+        'summary'                   => autolink_content($account['bio'] ?? '', get_domain())['html'],
         'url'                       => profile_url($u),
         'manuallyApprovesFollowers' => (bool)$account['manually_approves_followers'],
         'discoverable'              => (bool)$account['discoverable'],

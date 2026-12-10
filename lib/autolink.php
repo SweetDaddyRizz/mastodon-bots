@@ -45,7 +45,9 @@ function text_to_paragraphs(string $text): string
             continue;
         }
         $escaped = htmlspecialchars(trim($block, "\n"), ENT_QUOTES | ENT_HTML5, 'UTF-8');
-        $out .= '<p>' . nl2br($escaped) . '</p>';
+        // No literal newline after <br>: servers that keep whitespace (as
+        // Mastodon does for bios) would show it as a second line break.
+        $out .= '<p>' . str_replace("\n", '<br>', $escaped) . '</p>';
     }
 
     return $out;
