@@ -115,6 +115,7 @@ function build_actor(array $account): array {
 function build_note(array $post, array $account, array $attachments = [], array $tags = []): array {
     $mentionedUris = array_map(fn($m) => $m['actor_uri'], $tags['mentions'] ?? []);
     $addr          = visibility_to_addressees($post['visibility'], $account['username'], $mentionedUris);
+    $language      = $post['language'] ?: 'en';
 
     $note = [
         '@context'     => AP_CONTEXT,
@@ -123,10 +124,14 @@ function build_note(array $post, array $account, array $attachments = [], array 
         'published'    => ap_timestamp($post['published_at']),
         'attributedTo' => actor_url($account['username']),
         'content'      => $post['content_html'],
+        // Mastodon and most other servers take a post's language from the
+        // contentMap key; a bare "language" property is not ActivityStreams
+        // and is ignored by them.
+        'contentMap'   => [$language => $post['content_html']],
         'to'           => $addr['to'],
         'cc'           => $addr['cc'],
         'sensitive'    => !empty($post['content_warning']),
-        'language'     => $post['language'] ?: 'en',
+        'language'     => $language,
         'url'          => base_url() . '/@' . $account['username'] . '/' . basename($post['activity_id']),
         'interactionPolicy' => [
             'canQuote' => [
@@ -136,7 +141,8 @@ function build_note(array $post, array $account, array $attachments = [], array 
     ];
 
     if (!empty($post['content_warning'])) {
-        $note['summary'] = $post['content_warning'];
+        $note['summary']    = $post['content_warning'];
+        $note['summaryMap'] = [$language => $post['content_warning']];
     }
 
     if (!empty($post['in_reply_to_id'])) {
@@ -407,6 +413,85 @@ function load_post_attachments(int $postId): array {
         "SELECT * FROM media_attachments WHERE post_id = ? ORDER BY id ASC",
         [$postId]
     );
+}
+
+/**
+ * SELECT for posts rendered by templates/post_card.php: the post, its
+ * interaction counts and its author's name and avatar.
+ */
+function post_card_select(): string {
+    return "SELECT p.*,
+                   (SELECT COUNT(*) FROM likes  WHERE post_id = p.id) AS likes_count,
+                   (SELECT COUNT(*) FROM boosts WHERE post_id = p.id) AS boosts_count,
+                   (SELECT COUNT(*) FROM quotes WHERE post_id = p.id) AS quotes_count,
+                   (SELECT COUNT(*) FROM replies WHERE post_id = p.id)
+                   + (SELECT COUNT(*) FROM posts r WHERE r.in_reply_to_id = p.activity_id
+                        AND r.deleted_at IS NULL AND r.visibility IN ('public','unlisted')) AS replies_count,
+                   a.username, a.display_name, a.avatar_path
+            FROM posts p
+            JOIN accounts a ON a.id = p.account_id";
+}
+
+/**
+ * The local post a reply target names, whether it is the post's activity id
+ * (/users/NAME/statuses/ID) or its web page (/@NAME/ID). Only live public and
+ * unlisted posts are returned, so a thread never exposes a private post.
+ */
+function find_local_post_by_url(string $url): ?array {
+    if ($url === '') return null;
+    $prefix = base_url() . '/@';
+    if (str_starts_with($url, $prefix)
+        && preg_match('#^([a-zA-Z0-9_-]+)/([a-zA-Z0-9_-]+)$#', substr($url, strlen($prefix)), $m)) {
+        $url = actor_url($m[1]) . '/statuses/' . $m[2];
+    } elseif (!str_starts_with($url, base_url() . '/users/')) {
+        return null;
+    }
+    return db_get(
+        post_card_select() . " WHERE p.activity_id = ? AND p.deleted_at IS NULL
+                                AND p.visibility IN ('public','unlisted')",
+        [$url]
+    );
+}
+
+/**
+ * The local posts above $post in its thread, oldest first. Stops at the
+ * first parent that is remote, private or gone.
+ */
+function load_thread_ancestors(array $post, int $limit = 40): array {
+    $ancestors = [];
+    $seen      = [(int)$post['id'] => true];
+    while (count($ancestors) < $limit
+           && ($parent = find_local_post_by_url((string)($post['in_reply_to_id'] ?? '')))
+           && !isset($seen[(int)$parent['id']])) {
+        $seen[(int)$parent['id']] = true;
+        array_unshift($ancestors, $parent);
+        $post = $parent;
+    }
+    return $ancestors;
+}
+
+/**
+ * The local public and unlisted replies below $post, in reading order (each
+ * reply followed by its own replies), with 'thread_depth' set from 1.
+ */
+function load_thread_descendants(array $post, int $limit = 100, int $depth = 1): array {
+    $out = [];
+    $children = db_all(
+        post_card_select() . " WHERE p.in_reply_to_id IN (?, ?) AND p.deleted_at IS NULL
+                                AND p.visibility IN ('public','unlisted')
+                                ORDER BY p.published_at ASC, p.id ASC LIMIT ?",
+        [$post['activity_id'], profile_url($post['username']) . '/' . basename($post['activity_id']), $limit]
+    );
+    foreach ($children as $child) {
+        if ($limit <= 0) break;
+        $child['thread_depth'] = $depth;
+        $out[] = $child;
+        $limit--;
+        $below = load_thread_descendants($child, $limit, $depth + 1);
+        $limit -= count($below);
+        array_push($out, ...$below);
+    }
+    return $out;
 }
 
 /**

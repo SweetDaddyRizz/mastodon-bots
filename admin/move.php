@@ -89,7 +89,8 @@ if ($action === 'add_known_as' && is_post()) {
             $current[] = $canonicalUri;
             db_run("UPDATE accounts SET also_known_as = ? WHERE id = ?", [json_encode($current), $botId]);
             $account = get_account_by_id($botId);
-            $success = 'Added ' . $canonicalUri . ' to alsoKnownAs. Remote actor verified reachable.';
+            deliver_to_followers(build_actor_update($account), $account);
+            $success = 'Added' . $canonicalUri . ' to alsoKnownAs. Remote actor verified reachable.';
         } else {
             $success = $canonicalUri . ' is already in alsoKnownAs.';
         }
@@ -104,6 +105,7 @@ if ($action === 'remove_known_as' && is_post()) {
     $current = array_values(array_filter($current, fn($u) => $u !== $removeUri));
     db_run("UPDATE accounts SET also_known_as = ? WHERE id = ?", [json_encode($current), $botId]);
     $account = get_account_by_id($botId);
+    deliver_to_followers(build_actor_update($account), $account);
     $success = 'Removed from alsoKnownAs.';
 }
 
@@ -118,6 +120,7 @@ if ($action === 'clear_moved_to' && is_post()) {
     csrf_verify();
     db_run("UPDATE accounts SET moved_to = '' WHERE id = ?", [$botId]);
     $account = get_account_by_id($botId);
+    deliver_to_followers(build_actor_update($account), $account);
     $success = 'Cleared movedTo.';
 }
 

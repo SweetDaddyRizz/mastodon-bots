@@ -31,16 +31,13 @@ if (($_GET['_route'] ?? '') !== 'profile') {
     exit;
 }
 
-// Otherwise serve HTML profile
+// Otherwise serve HTML profile. Replies live in their thread on the status
+// page, so the default tab leaves them out, as Mastodon does.
+$withReplies = !empty($_GET['with_replies']);
 $posts = db_all(
-    "SELECT p.*,
-            (SELECT COUNT(*) FROM likes  WHERE post_id = p.id) AS likes_count,
-            (SELECT COUNT(*) FROM boosts WHERE post_id = p.id) AS boosts_count,
-            (SELECT COUNT(*) FROM quotes WHERE post_id = p.id) AS quotes_count,
-            a.username, a.display_name, a.avatar_path
-     FROM posts p
-     JOIN accounts a ON a.id = p.account_id
-     WHERE p.account_id = ? AND p.deleted_at IS NULL AND p.visibility IN ('public','unlisted')
+    post_card_select() . "
+     WHERE p.account_id = ? AND p.deleted_at IS NULL AND p.visibility IN ('public','unlisted')"
+     . ($withReplies ? '' : " AND COALESCE(p.in_reply_to_id, '') = ''") . "
      ORDER BY p.published_at DESC
      LIMIT 20",
     [$account['id']]

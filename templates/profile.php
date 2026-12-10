@@ -122,6 +122,12 @@ require BASE_PATH . '/templates/layout.php';
 </div>
 
 <h2 class="profile-posts-heading">Posts</h2>
+<nav class="profile-tabs">
+  <a href="<?= h(profile_url($account['username'])) ?>"
+     class="profile-tab<?= $withReplies ? '' : ' active' ?>">Posts</a>
+  <a href="<?= h(profile_url($account['username']) . '?with_replies=1') ?>"
+     class="profile-tab<?= $withReplies ? ' active' : '' ?>">Posts and replies</a>
+</nav>
 
 <?php if (empty($posts)): ?>
 <div class="card empty-state">No posts yet.</div>

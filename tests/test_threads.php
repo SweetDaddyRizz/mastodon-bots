@@ -1,0 +1,107 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Replies shown in their thread rather than as separate posts: the thread
+ * helpers, the profile's Posts / Posts and replies tabs, and the status page.
+ *
+ * The pages are front-controller scripts, so they render in a child process
+ * that shares the scratch database.
+ */
+
+require_once __DIR__ . '/bootstrap.php';
+
+$dir = scratch_app();
+load_lib('db.php', 'helpers.php', 'activity.php');
+
+db(); // apply migrations
+db_set_setting('domain', 'bot.example');
+
+db_run("INSERT INTO accounts (username, public_key, private_key) VALUES ('decoder', 'pub', 'priv')");
+$decoderId = db_last_id();
+db_run("INSERT INTO accounts (username, public_key, private_key) VALUES ('other', 'pub', 'priv')");
+$otherId = db_last_id();
+
+function add_post(int $accountId, string $user, string $statusId, string $raw, string $inReplyTo = '',
+                  string $visibility = 'public', string $publishedAt = '2026-12-09 10:00:00'): array {
+    db_run(
+        "INSERT INTO posts (account_id, activity_id, content_raw, content_html, visibility, in_reply_to_id, published_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)",
+        [$accountId, "https://bot.example/users/{$user}/statuses/{$statusId}", $raw, '<p>' . $raw . '</p>',
+         $visibility, $inReplyTo, $publishedAt]
+    );
+    return db_get(post_card_select() . " WHERE p.id = ?", [db_last_id()]);
+}
+
+// root ← r1 ← r1a (r1a names its parent by web URL), root ← r2 (another bot),
+// root ← secret (followers only), and a reply to a remote post.
+$root   = add_post($decoderId, 'decoder', '1', 'root post', '', 'public', '2026-12-09 10:00:00');
+$r1     = add_post($decoderId, 'decoder', '2', 'first reply', $root['activity_id'], 'public', '2026-12-09 10:01:00');
+$r1a    = add_post($decoderId, 'decoder', '3', 'nested reply', 'https://bot.example/@decoder/2', 'public', '2026-12-09 10:02:00');
+$r2     = add_post($otherId, 'other', '4', 'other bot reply', $root['activity_id'], 'unlisted', '2026-12-09 10:03:00');
+$secret = add_post($decoderId, 'decoder', '5', 'secret reply', $root['activity_id'], 'private', '2026-12-09 10:04:00');
+$remote = add_post($decoderId, 'decoder', '6', 'remote reply', 'https://remote.example/users/x/statuses/9', 'public', '2026-12-09 10:05:00');
+
+test_group('find_local_post_by_url');
+check_same('activity id', (int) $r1['id'], (int) (find_local_post_by_url($r1['activity_id'])['id'] ?? 0));
+check_same('web page URL', (int) $r1['id'], (int) (find_local_post_by_url('https://bot.example/@decoder/2')['id'] ?? 0));
+check_same('remote URL', null, find_local_post_by_url('https://remote.example/users/x/statuses/9'));
+check_same('private post hidden', null, find_local_post_by_url($secret['activity_id']));
+
+test_group('ancestors and descendants');
+check_same('ancestors of the nested reply, oldest first', ['root post', 'first reply'],
+    array_column(load_thread_ancestors($r1a), 'content_raw'));
+check_same('a remote parent ends the chain', [], load_thread_ancestors($remote));
+$desc = load_thread_descendants($root);
+check_same('descendants in reading order', ['first reply', 'nested reply', 'other bot reply'], array_column($desc, 'content_raw'));
+check_same('depths', [1, 2, 1], array_column($desc, 'thread_depth'));
+check_same('author of a reply from another bot', 'other', $desc[2]['username']);
+$rootNow = db_get(post_card_select() . " WHERE p.id = ?", [$root['id']]);
+check_same('replies_count counts public and unlisted local replies', 2, (int) $rootNow['replies_count']);
+
+db_run("UPDATE posts SET in_reply_to_id = ? WHERE id = ?", [$r1a['activity_id'], $root['id']]);
+check('a reply loop terminates', count(load_thread_ancestors($r1a)) <= 2);
+db_run("UPDATE posts SET in_reply_to_id = '' WHERE id = ?", [$root['id']]);
+
+// The pages load templates from BASE_PATH, which is the scratch directory.
+mkdir($dir . '/templates');
+foreach (glob(project_root() . '/templates/*.php') ?: [] as $tpl) {
+    copy($tpl, $dir . '/templates/' . basename($tpl));
+}
+
+function render_page(string $dir, string $script, array $get, string $uri): string {
+    $runner = '<?php define("BASE_PATH", ' . var_export($dir, true) . '); define("LIB_PATH", ' . var_export(project_root() . '/lib', true) . ');'
+        . ' require LIB_PATH . "/db.php"; require LIB_PATH . "/helpers.php";'
+        . ' $_GET = ' . var_export($get, true) . ';'
+        . ' $_SERVER["REQUEST_URI"] = ' . var_export($uri, true) . ';'
+        . ' require ' . var_export(project_root() . '/' . $script, true) . ';';
+    $file = $dir . '/page_runner.php';
+    file_put_contents($file, $runner);
+    $out = shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($file));
+    unlink($file);
+    return (string) $out;
+}
+
+test_group('profile hides replies unless asked');
+$profile = render_page($dir, 'public/actor.php', ['_route' => 'profile', 'username' => 'decoder'], '/@decoder');
+check('root post listed', str_contains($profile, 'root post'));
+check('replies left out', !str_contains($profile, 'first reply') && !str_contains($profile, 'remote reply'));
+$withReplies = render_page($dir, 'public/actor.php', ['_route' => 'profile', 'username' => 'decoder', 'with_replies' => '1'], '/@decoder?with_replies=1');
+check('Posts and replies lists them', str_contains($withReplies, 'first reply') && str_contains($withReplies, 'remote reply'));
+check('local parent linked by name', str_contains($withReplies, 'Reply to <a href="https://bot.example/@decoder/1">@decoder</a>'));
+check('counts are labelled in words', str_contains($profile, '<span class="visually-hidden"> replies</span>')
+    && str_contains($profile, 'title="0 likes"') && str_contains($profile, '<span class="visually-hidden"> quotes</span>'));
+check('icons hidden from screen readers', !preg_match('/>\s*(❤️|🔁|💬|↩️?)/u', preg_replace('#<span aria-hidden="true">[^<]*</span>#u', '', $withReplies)));
+check('followers-only reply still hidden', !str_contains($withReplies, 'secret reply'));
+
+test_group('status page shows the thread');
+$page = render_page($dir, 'public/status.php', ['username' => 'decoder', 'status_id' => '2'], '/@decoder/2');
+$pos  = fn(string $s) => strpos($page, $s);
+check('parent, post, then its reply', $pos('<p>root post</p>') !== false
+    && $pos('<p>root post</p>') < $pos('<p>first reply</p>')
+    && $pos('<p>first reply</p>') < $pos('<p>nested reply</p>'), substr($page, 0, 400));
+check('sibling reply not shown under this post', !str_contains($page, 'other bot reply'));
+check('nested reply indented', str_contains($page, '--thread-depth: 1'));
+check('no redundant "Reply to" in the thread', !str_contains($page, 'Reply to'));
+
+test_finish();

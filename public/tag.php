@@ -24,14 +24,8 @@ if (wants_activitypub()) {
 
 // HTML tag page
 $posts = db_all(
-    "SELECT p.*,
-            (SELECT COUNT(*) FROM likes  WHERE post_id = p.id) AS likes_count,
-            (SELECT COUNT(*) FROM boosts WHERE post_id = p.id) AS boosts_count,
-            (SELECT COUNT(*) FROM quotes WHERE post_id = p.id) AS quotes_count,
-            a.username, a.display_name, a.avatar_path
-     FROM hashtags h
-     JOIN posts p ON p.id = h.post_id
-     JOIN accounts a ON a.id = p.account_id
+    post_card_select() . "
+     JOIN hashtags h ON h.post_id = p.id
      WHERE h.tag = ? AND p.deleted_at IS NULL AND p.visibility = 'public'
      ORDER BY p.published_at DESC
      LIMIT 40",

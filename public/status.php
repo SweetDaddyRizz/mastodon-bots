@@ -18,12 +18,7 @@ if (!$account) {
 // activity_id is the full URL
 $activityId = actor_url($username) . '/statuses/' . $statusId;
 $post = db_get(
-    "SELECT p.*,
-            (SELECT COUNT(*) FROM likes  WHERE post_id = p.id) AS likes_count,
-            (SELECT COUNT(*) FROM boosts WHERE post_id = p.id) AS boosts_count,
-            (SELECT COUNT(*) FROM quotes WHERE post_id = p.id) AS quotes_count
-     FROM posts p
-     WHERE p.activity_id = ? AND p.account_id = ? AND p.deleted_at IS NULL",
+    post_card_select() . " WHERE p.activity_id = ? AND p.account_id = ? AND p.deleted_at IS NULL",
     [$activityId, $account['id']]
 );
 
@@ -47,9 +42,17 @@ if (!str_starts_with($_SERVER['REQUEST_URI'] ?? '', '/@')) {
 
 // HTML: render post page
 $post['attachments'] = load_post_attachments((int)$post['id']);
-$post['username']    = $account['username'];
-$post['display_name'] = $account['display_name'];
-$post['avatar_path'] = $account['avatar_path'];
+
+// The rest of the thread, as far as it is local and public.
+$_ancestors   = load_thread_ancestors($post);
+$_descendants = load_thread_descendants($post);
+foreach ([&$_ancestors, &$_descendants] as &$_list) {
+    foreach ($_list as &$_p) {
+        $_p['attachments'] = load_post_attachments((int)$_p['id']);
+    }
+    unset($_p);
+}
+unset($_list);
 
 $pageTitle = ($account['display_name'] ?: $account['username']) . ': ' . mb_substr(html_entity_decode(strip_tags($post['content_html']), ENT_QUOTES | ENT_HTML5, 'UTF-8'), 0, 80);
 $metaDesc  = meta_description($post['content_html']);
@@ -99,7 +102,23 @@ echo '<div class="back-nav"><a href="' . h(profile_url($username)) . '" class="b
 $_h1Text = trim(strtok(html_entity_decode(strip_tags($post['content_html']), ENT_QUOTES | ENT_HTML5, 'UTF-8'), "\n"));
 if (empty($_h1Text)) $_h1Text = $account['display_name'] ?: $account['username'];
 echo '<h1 class="post-detail-heading">' . h(mb_substr($_h1Text, 0, 120)) . '</h1>';
+
+echo '<div class="thread">';
+$_detailPost = $post;
+$isDetailPage = false;
+foreach ($_ancestors as $_i => $post) {
+    $parentShown = $_i > 0;
+    require BASE_PATH . '/templates/post_card.php';
+}
+$post = $_detailPost;
 $isDetailPage = true;
+$parentShown  = !empty($_ancestors);
 require BASE_PATH . '/templates/post_card.php';
+$isDetailPage = false;
+$parentShown  = true;
+foreach ($_descendants as $post) {
+    require BASE_PATH . '/templates/post_card.php';
+}
+echo '</div>';
 
 require BASE_PATH . '/templates/layout_end.php';
