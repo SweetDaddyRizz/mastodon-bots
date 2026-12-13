@@ -75,7 +75,7 @@ DirectoryIndex index.php
     RewriteRule ^media/upload$ index.php?_route=media_upload [L,QSA]
 
     # /admin/*
-    RewriteRule ^admin/?$ index.php?_route=admin [L]
+    RewriteRule ^admin/?$ index.php?_route=admin [L,QSA]
     RewriteRule ^admin/(.+)$ index.php?_route=admin&_admin_path=$1 [L,QSA]
 
     # /cron/queue (web cron: drain the delivery queue)

@@ -68,8 +68,8 @@ require BASE_PATH . '/templates/admin/layout.php';
   <form method="POST" action="<?= h(admin_url('move/' . $account['id'] . '/move_away')) ?>">
     <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
     <div class="form-group">
-      <label>New Account URI</label>
-      <input type="url" name="new_account_uri" required placeholder="https://newserver.example/users/newbot"
+      <label for="move-new-uri">New Account URI</label>
+      <input type="url" id="move-new-uri" name="new_account_uri" required placeholder="https://newserver.example/users/newbot"
              value="<?= h($_POST['new_account_uri'] ?? $account['moved_to'] ?? '') ?>">
     </div>
     <button type="submit" class="btn btn-primary" data-confirm="Send Move activity to all followers? This will redirect them to the new account.">
@@ -104,8 +104,8 @@ require BASE_PATH . '/templates/admin/layout.php';
   <form method="POST" action="<?= h(admin_url('move/' . $account['id'] . '/add_known_as')) ?>">
     <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
     <div class="form-group">
-      <label>Old Account Handle or URI</label>
-      <input type="text" name="old_account_uri" required placeholder="@user@mastodon.social">
+      <label for="move-old-uri">Old Account Handle or URI</label>
+      <input type="text" id="move-old-uri" name="old_account_uri" required placeholder="@user@mastodon.social">
       <small class="small-form-hint">Handle (@user@domain) or full actor URI</small>
     </div>
     <button type="submit" class="btn btn-primary">Add to alsoKnownAs</button>

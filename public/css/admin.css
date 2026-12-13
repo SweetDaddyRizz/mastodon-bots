@@ -90,6 +90,8 @@ th{font-weight:600;background:var(--table-head);color:var(--text-soft)}
 .stat-value--success{color:var(--positive-text)}
 .stat-value--danger{color:var(--danger-text)}
 .stat-label{color:var(--text-muted);font-size:.9rem}
+.stat-card-link{color:inherit;text-decoration:none}
+.stat-card-link:hover .stat-label,.stat-card-link:focus-visible .stat-label{text-decoration:underline}
 
 /* === Utility === */
 .section-nav{margin-bottom:0.75rem}
@@ -107,6 +109,7 @@ th{font-weight:600;background:var(--table-head);color:var(--text-soft)}
 .text-xxs{font-size:.75rem}
 .text-capitalize{text-transform:capitalize}
 .break-all{word-break:break-all}
+.visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .ml-sm{margin-left:0.5rem}
 .content-wrap{flex:1;min-width:0}
 .danger-zone-heading{color:var(--error-text)}
@@ -127,6 +130,9 @@ th{font-weight:600;background:var(--table-head);color:var(--text-soft)}
 .no-posts{color:var(--text-muted);text-align:center;padding:1.875rem}
 
 /* === Media picker === */
+/* Groups of controls under one heading (media picker, profile fields) */
+.form-fieldset{border:none;padding:0;margin-inline:0;min-width:0}
+.form-fieldset legend{padding:0;font-size:.85rem;font-weight:500;margin-bottom:0.25rem;color:var(--text-soft)}
 .media-picker-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(7.5rem,1fr));gap:0.5rem}
 .media-picker-item{cursor:pointer;border:0.125rem solid var(--border);border-radius:0.375rem;padding:0.375rem;font-size:.8rem;text-align:center}
 .media-thumb{width:100%;height:5rem;object-fit:cover;border-radius:0.25rem;margin-top:0.25rem}

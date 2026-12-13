@@ -27,29 +27,29 @@ require BASE_PATH . '/templates/admin/layout.php';
         enctype="multipart/form-data">
     <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
     <div class="form-group">
-      <label>Display Name</label>
-      <input type="text" name="display_name" value="<?= h($editBot['display_name']) ?>">
+      <label for="bot-display-name">Display Name</label>
+      <input type="text" id="bot-display-name" name="display_name" value="<?= h($editBot['display_name']) ?>">
     </div>
     <div class="form-group">
-      <label>Bio (HTML is escaped — use plain text)</label>
-      <textarea name="bio"><?= h($editBot['bio']) ?></textarea>
+      <label for="bot-bio">Bio (HTML is escaped — use plain text)</label>
+      <textarea id="bot-bio" name="bio"><?= h($editBot['bio']) ?></textarea>
     </div>
     <div class="form-group">
-      <label>Avatar image (JPG/PNG/GIF/WebP)</label>
+      <label for="bot-avatar">Avatar image (JPG/PNG/GIF/WebP)</label>
       <?php if (!empty($editBot['avatar_path'])): ?>
-      <img src="<?= h(site_url('uploads/avatars/' . $editBot['avatar_path'])) ?>" class="bot-avatar-preview">
+      <img src="<?= h(site_url('uploads/avatars/' . $editBot['avatar_path'])) ?>" alt="Current avatar" class="bot-avatar-preview">
       <?php endif; ?>
-      <input type="file" name="avatar" accept="image/*">
+      <input type="file" id="bot-avatar" name="avatar" accept="image/*">
     </div>
     <div class="form-group">
-      <label>Header image (JPG/PNG/GIF/WebP)</label>
+      <label for="bot-header">Header image (JPG/PNG/GIF/WebP)</label>
       <?php if (!empty($editBot['header_path'])): ?>
-      <img src="<?= h(site_url('uploads/headers/' . $editBot['header_path'])) ?>" class="bot-header-preview">
+      <img src="<?= h(site_url('uploads/headers/' . $editBot['header_path'])) ?>" alt="Current header" class="bot-header-preview">
       <?php endif; ?>
-      <input type="file" name="header" accept="image/*">
+      <input type="file" id="bot-header" name="header" accept="image/*">
     </div>
-    <div class="form-group">
-      <label>Profile Fields (up to 4 — shown on Fediverse profile)</label>
+    <fieldset class="form-group form-fieldset">
+      <legend>Profile Fields (up to 4 — shown on Fediverse profile)</legend>
       <?php
         $fields = json_decode($editBot['profile_fields'] ?? '[]', true) ?: [];
         for ($i = 0; $i < 4; $i++):
@@ -57,23 +57,23 @@ require BASE_PATH . '/templates/admin/layout.php';
           $fv = $fields[$i]['value'] ?? '';
       ?>
       <div class="profile-field-row">
-        <input type="text" name="field_name[]"  placeholder="Label" value="<?= h($fn) ?>" class="profile-field-key">
-        <input type="text" name="field_value[]" placeholder="Content (URL or text)" value="<?= h($fv) ?>" class="profile-field-val">
+        <input type="text" name="field_name[]"  placeholder="Label" value="<?= h($fn) ?>" class="profile-field-key" aria-label="Field <?= $i + 1 ?> label">
+        <input type="text" name="field_value[]" placeholder="Content (URL or text)" value="<?= h($fv) ?>" class="profile-field-val" aria-label="Field <?= $i + 1 ?> content">
       </div>
       <?php endfor; ?>
-    </div>
+    </fieldset>
     <div class="form-group">
-      <label>Featured Hashtags (up to 10, # optional, space/comma/newline separated)</label>
+      <label for="bot-hashtags">Featured Hashtags (up to 10, # optional, space/comma/newline separated)</label>
       <?php $featuredTags = implode(' ', json_decode($editBot['featured_hashtags'] ?? '[]', true) ?: []); ?>
-      <textarea name="featured_hashtags" rows="3" placeholder="#technology #php #activitypub"><?= h($featuredTags) ?></textarea>
+      <textarea id="bot-hashtags" name="featured_hashtags" rows="3" placeholder="#technology #php #activitypub"><?= h($featuredTags) ?></textarea>
     </div>
     <div class="form-group">
-      <label>Fediverse Creator (<code>fediverse:creator</code> meta tag — your personal Fediverse handle, e.g. <code>@you@mastodon.social</code>)</label>
-      <input type="text" name="fediverse_creator" value="<?= h($editBot['fediverse_creator'] ?? '') ?>" placeholder="@you@mastodon.social">
+      <label for="bot-creator">Fediverse Creator (<code>fediverse:creator</code> meta tag — your personal Fediverse handle, e.g. <code>@you@mastodon.social</code>)</label>
+      <input type="text" id="bot-creator" name="fediverse_creator" value="<?= h($editBot['fediverse_creator'] ?? '') ?>" placeholder="@you@mastodon.social">
     </div>
     <div class="form-group">
-      <label>New Bot Password (leave blank to keep current)</label>
-      <input type="password" name="bot_password" autocomplete="new-password" minlength="6">
+      <label for="bot-new-password">New Bot Password (leave blank to keep current)</label>
+      <input type="password" id="bot-new-password" name="bot_password" autocomplete="new-password" minlength="6">
     </div>
     <div class="form-group">
       <label><input type="checkbox" name="discoverable" value="1" <?= $editBot['discoverable'] ? 'checked' : '' ?>>
@@ -114,20 +114,20 @@ require BASE_PATH . '/templates/admin/layout.php';
   <form method="POST" action="<?= h(admin_url('bots/create')) ?>">
     <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
     <div class="form-group">
-      <label>Username (letters, numbers, _ -)</label>
-      <input type="text" name="username" required pattern="[a-zA-Z0-9_\-]+" minlength="2"
+      <label for="new-bot-username">Username (letters, numbers, _ -)</label>
+      <input type="text" id="new-bot-username" name="username" required pattern="[a-zA-Z0-9_\-]+" minlength="2"
              value="<?= h($_POST['username'] ?? '') ?>">
     </div>
     <div class="form-group">
-      <label>Display Name</label>
-      <input type="text" name="display_name" value="<?= h($_POST['display_name'] ?? '') ?>">
+      <label for="new-bot-display-name">Display Name</label>
+      <input type="text" id="new-bot-display-name" name="display_name" value="<?= h($_POST['display_name'] ?? '') ?>">
     </div>
     <div class="form-group">
-      <label>Bio</label>
-      <textarea name="bio"><?= h($_POST['bio'] ?? '') ?></textarea>
+      <label for="new-bot-bio">Bio</label>
+      <textarea id="new-bot-bio" name="bio"><?= h($_POST['bio'] ?? '') ?></textarea>
     </div>
     <div class="form-group">
-      <label>Bot Password (for API auth)</label>
+      <label for="bot_password">Bot Password (for API auth)</label>
       <input type="text" name="bot_password" id="bot_password" required minlength="6" autocomplete="new-password"
              value="<?= h($_POST['bot_password'] ?? (function(){ $chars='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*()-_=+[]{}|;:,.<>?'; $s=''; for($i=0;$i<62;$i++) $s.=$chars[random_int(0,strlen($chars)-1)]; return $s; })()) ?>">
       <small class="form-hint"><a href="#" id="btn-regen-password" data-target="bot_password">Regenerate</a></small>

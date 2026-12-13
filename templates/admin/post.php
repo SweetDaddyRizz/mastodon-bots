@@ -25,13 +25,13 @@ require BASE_PATH . '/templates/admin/layout.php';
   <form method="POST" action="<?= h(admin_url('post/' . $account['id'] . '/' . $editPost['id'] . '/edit')) ?>">
     <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
     <div class="form-group">
-      <label>Content Warning / Spoiler (optional)</label>
-      <input type="text" name="content_warning" value="<?= h($editPost['content_warning']) ?>"
+      <label for="edit-cw">Content Warning / Spoiler (optional)</label>
+      <input type="text" id="edit-cw" name="content_warning" value="<?= h($editPost['content_warning']) ?>"
              placeholder="Leave blank for no CW">
     </div>
     <div class="form-group">
-      <label>Post Content</label>
-      <textarea name="content" rows="6" required><?= h($editPost['content_raw']) ?></textarea>
+      <label for="edit-content">Post Content</label>
+      <textarea id="edit-content" name="content" rows="6" required><?= h($editPost['content_raw']) ?></textarea>
       <small class="form-hint">URLs, #hashtags, and @mentions are autolinked.</small>
     </div>
     <button type="submit" class="btn btn-primary">Save Edit</button>
@@ -43,56 +43,77 @@ require BASE_PATH . '/templates/admin/layout.php';
 <!-- Compose Form -->
 <div class="card">
   <h2>Compose Post</h2>
-  <form method="POST" action="<?= h(admin_url('post/' . $account['id'] . '/create')) ?>">
+  <?php
+    // After a failed publish the form re-renders; keep what was typed.
+    $draft        = is_post() ? $_POST : [];
+    $draftVis     = $draft['visibility'] ?? 'public';
+    $draftMedia   = array_map('intval', (array)($draft['media_ids'] ?? []));
+  ?>
+  <form method="POST" action="<?= h(admin_url('post/' . $account['id'] . '/create')) ?>" enctype="multipart/form-data">
     <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
 
     <div class="form-group">
-      <label>Content Warning (optional — adds ⚠️ spoiler)</label>
-      <input type="text" name="content_warning" placeholder="Leave blank for none">
+      <label for="compose-cw">Content Warning (optional — adds ⚠️ spoiler)</label>
+      <input type="text" id="compose-cw" name="content_warning" placeholder="Leave blank for none"
+             value="<?= h($draft['content_warning'] ?? '') ?>">
     </div>
 
     <div class="form-group">
-      <label>Post Content</label>
-      <textarea name="content" rows="6" placeholder="What's happening? URLs, #hashtags and @mentions are autolinked."></textarea>
+      <label for="compose-content">Post Content</label>
+      <textarea id="compose-content" name="content" rows="6" placeholder="What's happening? URLs, #hashtags and @mentions are autolinked."><?= h($draft['content'] ?? '') ?></textarea>
     </div>
 
     <div class="compose-grid">
       <div class="form-group">
-        <label>Visibility</label>
-        <select name="visibility">
-          <option value="public">🌐 Public</option>
-          <option value="unlisted">🔓 Unlisted</option>
-          <option value="private">🔒 Followers only</option>
-          <option value="direct">✉️ Direct message</option>
+        <label for="compose-visibility">Visibility</label>
+        <select id="compose-visibility" name="visibility">
+          <?php foreach (['public' => '🌐 Public', 'unlisted' => '🔓 Unlisted', 'private' => '🔒 Followers only', 'direct' => '✉️ Direct message'] as $vis => $visLabel): ?>
+          <option value="<?= $vis ?>" <?= $draftVis === $vis ? 'selected' : '' ?>><?= $visLabel ?></option>
+          <?php endforeach; ?>
         </select>
       </div>
       <div class="form-group">
-        <label>Language</label>
-        <input type="text" name="language" value="en" maxlength="5" placeholder="en">
+        <label for="compose-language">Language</label>
+        <input type="text" id="compose-language" name="language" maxlength="5" placeholder="en"
+               value="<?= h($draft['language'] ?? 'en') ?>">
       </div>
     </div>
 
     <div class="form-group">
-      <label>Reply to (paste post URI, optional)</label>
-      <input type="url" name="in_reply_to" placeholder="https://...">
+      <label for="compose-reply">Reply to (paste post URI, optional)</label>
+      <input type="url" id="compose-reply" name="in_reply_to" placeholder="https://..."
+             value="<?= h($draft['in_reply_to'] ?? '') ?>">
     </div>
 
     <div class="form-group">
-      <label>Quote Post URI (optional)</label>
-      <input type="url" name="quote_url" placeholder="https://...">
+      <label for="compose-quote">Quote Post URI (optional)</label>
+      <input type="url" id="compose-quote" name="quote_url" placeholder="https://..."
+             value="<?= h($draft['quote_url'] ?? '') ?>">
+    </div>
+
+    <div class="compose-grid">
+      <div class="form-group">
+        <label for="compose-file">Attach a file (image, video, audio)</label>
+        <input type="file" id="compose-file" name="file" accept="image/*,video/mp4,video/webm,audio/mpeg,audio/ogg,audio/wav">
+      </div>
+      <div class="form-group">
+        <label for="compose-alt">Alt text for the file</label>
+        <input type="text" id="compose-alt" name="alt_text" placeholder="Describe the media…"
+               value="<?= h($draft['alt_text'] ?? '') ?>">
+      </div>
     </div>
 
     <?php if (!empty($pendingMedia)): ?>
-    <div class="form-group">
-      <label>Attach uploaded media</label>
+    <fieldset class="form-group form-fieldset">
+      <legend>Attach uploaded media</legend>
       <div class="media-picker-grid">
         <?php foreach ($pendingMedia as $m): ?>
         <label class="media-picker-item">
-          <input type="checkbox" name="media_ids[]" value="<?= $m['id'] ?>" style="width:auto">
+          <input type="checkbox" name="media_ids[]" value="<?= $m['id'] ?>" style="width:auto" <?= in_array((int)$m['id'], $draftMedia, true) ? 'checked' : '' ?>>
           <?php if (str_starts_with($m['mime_type'], 'image/')): ?>
-          <img src="<?= h($m['file_url']) ?>" class="media-thumb">
+          <img src="<?= h($m['file_url']) ?>" alt="" class="media-thumb">
           <?php else: ?>
-          <div class="media-placeholder">
+          <div class="media-placeholder" aria-hidden="true">
             <?= str_starts_with($m['mime_type'], 'video/') ? '🎦' : '🔊' ?>
           </div>
           <?php endif; ?>
@@ -100,12 +121,11 @@ require BASE_PATH . '/templates/admin/layout.php';
         </label>
         <?php endforeach; ?>
       </div>
-    </div>
+    </fieldset>
     <?php endif; ?>
 
     <div class="flex-row">
       <button type="submit" class="btn btn-primary">Publish Post</button>
-      <a href="<?= h(admin_url('post/' . $account['id'])) ?>#upload" class="btn btn-secondary">Upload Media</a>
       <?php if (!empty($pendingMedia)): ?>
       <button type="submit" form="clear-draft-form" class="btn btn-danger">Clear Draft</button>
       <?php endif; ?>
@@ -122,19 +142,20 @@ require BASE_PATH . '/templates/admin/layout.php';
 
 <!-- Media Upload -->
 <div class="card" id="upload">
-  <h2>Upload Media</h2>
+  <h2>Upload Media for Later</h2>
+  <p class="form-hint">For posts with several files: upload them here first, then tick them in the compose form. Uploading reloads the page, so do it before writing the post.</p>
   <?php if (isset($_GET['upload_error'])): ?><div class="alert alert-error"><?= h($_GET['upload_error']) ?></div><?php endif; ?>
   <form method="POST" action="<?= h(site_url('media/upload')) ?>" enctype="multipart/form-data">
     <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
     <input type="hidden" name="bot_id" value="<?= $account['id'] ?>">
     <input type="hidden" name="redirect_to" value="<?= h(admin_url('post/' . $account['id']) . '#upload') ?>">
     <div class="form-group">
-      <label>File (image, video, audio)</label>
-      <input type="file" name="file" accept="image/*,video/mp4,video/webm,audio/mpeg,audio/ogg,audio/wav" required>
+      <label for="upload-file">File (image, video, audio)</label>
+      <input type="file" id="upload-file" name="file" accept="image/*,video/mp4,video/webm,audio/mpeg,audio/ogg,audio/wav" required>
     </div>
     <div class="form-group">
-      <label>Alt text (for accessibility)</label>
-      <input type="text" name="alt_text" placeholder="Describe the media…">
+      <label for="upload-alt">Alt text (for accessibility)</label>
+      <input type="text" id="upload-alt" name="alt_text" placeholder="Describe the media…">
     </div>
     <button type="submit" class="btn btn-primary">Upload</button>
   </form>

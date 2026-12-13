@@ -13,35 +13,35 @@ require BASE_PATH . '/templates/admin/layout.php';
     <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
 
     <div class="form-group">
-      <label>Domain (no https:// — e.g. bots.example.com)</label>
-      <input type="text" name="domain" required value="<?= h($settings['domain']) ?>">
+      <label for="set-domain">Domain (no https:// — e.g. bots.example.com)</label>
+      <input type="text" id="set-domain" name="domain" required value="<?= h($settings['domain']) ?>">
       <small class="form-hint">Changing this will break existing actor URIs and followers.</small>
     </div>
 
     <div class="form-group">
-      <label>Max log rows (auto-clear oldest when exceeded)</label>
-      <input type="number" name="max_log_rows" value="<?= h($settings['max_log_rows']) ?>" min="100" step="100">
+      <label for="set-max-log-rows">Max log rows (auto-clear oldest when exceeded)</label>
+      <input type="number" id="set-max-log-rows" name="max_log_rows" value="<?= h($settings['max_log_rows']) ?>" min="100" step="100">
     </div>
 
     <div class="form-group">
-      <label>Log retention (days — delete entries older than this, 0 = keep forever)</label>
-      <input type="number" name="log_retention_days" value="<?= h($settings['log_retention_days']) ?>" min="0" step="1">
+      <label for="set-log-retention">Log retention (days — delete entries older than this, 0 = keep forever)</label>
+      <input type="number" id="set-log-retention" name="log_retention_days" value="<?= h($settings['log_retention_days']) ?>" min="0" step="1">
     </div>
 
     <div class="form-group">
-      <label>Max media upload size (MB)</label>
-      <input type="number" name="media_max_mb" value="<?= h((string)$settings['media_max_mb']) ?>" min="1" max="500">
+      <label for="set-media-max">Max media upload size (MB)</label>
+      <input type="number" id="set-media-max" name="media_max_mb" value="<?= h((string)$settings['media_max_mb']) ?>" min="1" max="500">
     </div>
 
     <div class="form-group">
-      <label>Webhook URL (leave blank to disable)</label>
-      <input type="url" name="webhook_url" value="<?= h($settings['webhook_url']) ?>" placeholder="https://example.com/webhook">
+      <label for="set-webhook">Webhook URL (leave blank to disable)</label>
+      <input type="url" id="set-webhook" name="webhook_url" value="<?= h($settings['webhook_url']) ?>" placeholder="https://example.com/webhook">
       <small class="form-hint">Receives a POST request (JSON) when someone replies to a bot post.</small>
     </div>
 
     <div class="form-group">
-      <label>Web cron URL</label>
-      <input type="text" value="<?= h($settings['cron_queue_url']) ?>" readonly data-select-on-click>
+      <label for="set-cron-url">Web cron URL</label>
+      <input type="text" id="set-cron-url" value="<?= h($settings['cron_queue_url']) ?>" readonly data-select-on-click>
       <small class="form-hint">
         Deliveries to followers are queued; something has to drain that queue every minute or
         nothing goes out. With shell access run <code>php bin/queue.php</code> from cron —
@@ -51,8 +51,8 @@ require BASE_PATH . '/templates/admin/layout.php';
     </div>
 
     <div class="form-group">
-      <label>Parallel delivery workers</label>
-      <input type="number" name="queue_max_workers" value="<?= h($settings['queue_max_workers']) ?>" min="1" max="<?= QUEUE_MAX_WORKERS ?>" step="1">
+      <label for="set-workers">Parallel delivery workers</label>
+      <input type="number" id="set-workers" name="queue_max_workers" value="<?= h($settings['queue_max_workers']) ?>" min="1" max="<?= QUEUE_MAX_WORKERS ?>" step="1">
       <small class="form-hint">
         How many <code>bin/queue.php</code> runs may deliver at the same time. Each run takes
         the oldest queued deliveries first, so the queue stays first-in, first-out however many
@@ -62,8 +62,8 @@ require BASE_PATH . '/templates/admin/layout.php';
     </div>
 
     <div class="form-group">
-      <label>Give up on unreachable servers after (days, 0 = never)</label>
-      <input type="number" name="dead_inbox_days" value="<?= h($settings['dead_inbox_days']) ?>" min="0" max="365" step="1">
+      <label for="set-dead-days">Give up on unreachable servers after (days, 0 = never)</label>
+      <input type="number" id="set-dead-days" name="dead_inbox_days" value="<?= h($settings['dead_inbox_days']) ?>" min="0" max="365" step="1">
       <small class="form-hint">
         When an inbox (node/server) has repeatedly answered every delivery with a timeout,
         DNS failure, 404/410 or 5xx for this many days, its followers are sent a Reject of
@@ -74,8 +74,8 @@ require BASE_PATH . '/templates/admin/layout.php';
     </div>
 
     <div class="form-group">
-      <label>Relays (one inbox URL per line)</label>
-      <textarea name="relays" rows="4" placeholder="https://relay.toot.io/inbox"><?= h(implode("\n", $relayUrls)) ?></textarea>
+      <label for="set-relays">Relays (one inbox URL per line)</label>
+      <textarea id="set-relays" name="relays" rows="4" placeholder="https://relay.toot.io/inbox"><?= h(implode("\n", $relayUrls)) ?></textarea>
       <small class="form-hint">ActivityPub relays for wider federation. Public posts will be sent to accepted relays.</small>
 <?php if (!empty($relayStatus)): ?>
       <div class="relay-status" style="margin-top:0.5rem;">
@@ -100,12 +100,12 @@ require BASE_PATH . '/templates/admin/layout.php';
     <hr class="hr-divider">
     <h2>Change Admin Password</h2>
     <div class="form-group">
-      <label>New Admin Password (leave blank to keep current)</label>
-      <input type="password" name="admin_password" autocomplete="new-password" minlength="8">
+      <label for="set-admin-password">New Admin Password (leave blank to keep current)</label>
+      <input type="password" id="set-admin-password" name="admin_password" autocomplete="new-password" minlength="8">
     </div>
     <div class="form-group">
-      <label>Confirm New Password</label>
-      <input type="password" name="admin_password2" autocomplete="new-password">
+      <label for="set-admin-password2">Confirm New Password</label>
+      <input type="password" id="set-admin-password2" name="admin_password2" autocomplete="new-password">
     </div>
 
     <button type="submit" class="btn btn-primary">Save Settings</button>
@@ -136,7 +136,7 @@ require BASE_PATH . '/templates/admin/layout.php';
 <?php foreach ($failingInboxes as $fi): ?>
       <tr>
         <td><code><?= h($fi['inbox_url']) ?></code></td>
-        <td><?= h($fi['first_failure_at']) ?></td>
+        <td><?= h(format_datetime($fi['first_failure_at'], 'M j, Y g:i A')) ?></td>
         <td><?= (int)$fi['failure_count'] ?></td>
         <td>
           <?= (int)$fi['follower_count'] ?> follower(s)<?php if ((int)$fi['relay_count'] > 0): ?>,

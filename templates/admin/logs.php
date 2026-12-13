@@ -4,7 +4,17 @@ $extraMainClass = 'logs-page';
 require BASE_PATH . '/templates/admin/layout.php';
 ?>
 
-<h1>Activity Logs (<?= count($logs) ?>)</h1>
+<?php
+$formQuery = $filterQuery ? '?' . http_build_query($filterQuery) : '';
+$botName = '';
+foreach ($accounts as $acc) {
+    if ($botId == $acc['id']) $botName = '@' . $acc['username'];
+}
+?>
+<h1>Activity Logs</h1>
+<p class="text-sm text-muted">
+  <?= count($logs) >= $logLimit ? 'Showing the newest ' . $logLimit . ' matching entries.' : count($logs) . ' matching ' . (count($logs) === 1 ? 'entry' : 'entries') . '.' ?>
+</p>
 
 <?php if (isset($_GET['cleared'])): ?><div class="alert alert-success">Cleared <?= (int)$_GET['cleared'] ?> log entries.</div><?php endif; ?>
 
@@ -24,25 +34,26 @@ require BASE_PATH . '/templates/admin/layout.php';
 <?php endif; ?>
 
 <div class="logs-filter-bar">
-  <form method="POST" action="<?= h(admin_url('logs' . ($botId ? '/' . $botId : '') . '/clear')) ?>"
-        data-confirm="Clear all logs?">
+  <?php // Clearing ignores the direction/type/failure filters; the label and prompt say exactly what goes. ?>
+  <form method="POST" action="<?= h(admin_url('logs' . ($botId ? '/' . $botId : '') . '/clear') . $formQuery) ?>"
+        data-confirm="<?= h($botName ? "Delete every log entry for {$botName}? Other filters are not applied." : 'Delete every log entry for all bots? Filters are not applied.') ?>">
     <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
-    <button type="submit" class="btn btn-danger">Clear All Logs</button>
+    <button type="submit" class="btn btn-danger"><?= h($botName ? "Clear All {$botName} Logs" : 'Clear All Logs') ?></button>
   </form>
 
   <div class="flex-row" id="logs-filters" data-base="<?= h(admin_url('logs')) ?>">
-    <select class="btn btn-secondary logs-filter-select" id="logs-direction-filter">
+    <select class="btn btn-secondary logs-filter-select" id="logs-direction-filter" aria-label="Direction">
       <option value="" <?= empty($direction) ? 'selected' : '' ?>>All directions</option>
       <option value="in" <?= $direction === 'in' ? 'selected' : '' ?>>Incoming</option>
       <option value="out" <?= $direction === 'out' ? 'selected' : '' ?>>Outgoing</option>
     </select>
-    <select class="btn btn-secondary logs-filter-select" id="logs-bot-filter">
+    <select class="btn btn-secondary logs-filter-select" id="logs-bot-filter" aria-label="Bot">
       <option value="">All bots</option>
       <?php foreach ($accounts as $acc): ?>
       <option value="<?= $acc['id'] ?>" <?= $botId == $acc['id'] ? 'selected' : '' ?>>@<?= h($acc['username']) ?></option>
       <?php endforeach; ?>
     </select>
-    <select class="btn btn-secondary logs-filter-select" id="logs-event-filter">
+    <select class="btn btn-secondary logs-filter-select" id="logs-event-filter" aria-label="Event type">
       <option value="" <?= empty($eventType) ? 'selected' : '' ?>>All event types</option>
       <?php
       $eventTypes = ['Follow', 'Accept', 'Reject', 'Undo', 'Create', 'Update', 'Delete', 'Announce', 'Like', 'Block', 'Move', 'Replay', 'PruneDeadInboxes'];
@@ -58,10 +69,10 @@ require BASE_PATH . '/templates/admin/layout.php';
   </div>
 
   <form class="logs-replay" method="POST"
-        action="<?= h(admin_url('logs' . ($botId ? '/' . $botId : '') . '/replay')) ?>"
+        action="<?= h(admin_url('logs' . ($botId ? '/' . $botId : '') . '/replay') . $formQuery) ?>"
         data-confirm="Retry all failed deliveries from the selected period?">
     <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
-    <select class="btn btn-secondary logs-filter-select" name="hours">
+    <select class="btn btn-secondary logs-filter-select" name="hours" aria-label="Replay period">
       <?php foreach ([1, 3, 6, 12, 24, 48, 72] as $hOpt): ?>
       <option value="<?= $hOpt ?>" <?= $hOpt === 24 ? 'selected' : '' ?>>
         Last <?= $hOpt ?>h<?= $hOpt === 24 ? ' (1 day)' : ($hOpt === 48 ? ' (2 days)' : ($hOpt === 72 ? ' (3 days)' : '')) ?>
@@ -97,7 +108,7 @@ require BASE_PATH . '/templates/admin/layout.php';
     $aj = json_decode($log['activity_json'] ?? '{}', true) ?? [];
     $type = $log['activity_type'] ?? '';
     $actor = $aj['actor'] ?? '';
-    $actorShort = is_string($actor) ? (parse_url($actor, PHP_URL_HOST) . '/@' . ltrim(parse_url($actor, PHP_URL_PATH), '/users/')) : '';
+    $actorShort = is_string($actor) ? (parse_url($actor, PHP_URL_HOST) . '/@' . preg_replace('#^/(users/)?#', '', (string) parse_url($actor, PHP_URL_PATH))) : '';
     // Simplify actor to just @user@host when possible
     if (is_string($actor) && preg_match('#/users/([^/]+)$#', $actor, $m)) {
         $actorShort = '@' . $m[1] . '@' . parse_url($actor, PHP_URL_HOST);
@@ -178,10 +189,10 @@ require BASE_PATH . '/templates/admin/layout.php';
       <td class="log-time-cell" data-label="Time"><?= h(format_datetime($log['created_at'], 'M j H:i')) ?></td>
       <td data-label="Details">
         <?php if (!empty($log['error'])): ?>
-        <button type="button" class="btn btn-secondary btn-sm btn-error" data-toggle-next>⚠ error</button>
+        <button type="button" class="btn btn-secondary btn-sm btn-error" data-toggle-next aria-expanded="false">⚠ error</button>
         <pre class="error-detail-box"><?= h($log['error']) ?></pre>
         <?php else: ?>
-        <button type="button" class="btn btn-secondary btn-sm" data-toggle-next>JSON</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-toggle-next aria-expanded="false">JSON</button>
         <pre class="json-detail-box"><?= h(json_encode(json_decode($log['activity_json']), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) ?></pre>
         <?php endif; ?>
       </td>

@@ -28,8 +28,8 @@ require BASE_PATH . '/templates/admin/layout.php';
   <form method="POST" action="<?= h(admin_url('social/' . $account['id'] . '/follow')) ?>">
     <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
     <div class="form-group">
-      <label>Handle or Actor URI</label>
-      <input type="text" name="target_uri" required placeholder="@user@instance.example.com">
+      <label for="follow-target">Handle or Actor URI</label>
+      <input type="text" id="follow-target" name="target_uri" required placeholder="@user@instance.example.com">
     </div>
     <button type="submit" class="btn btn-primary">Follow</button>
   </form>
@@ -41,8 +41,8 @@ require BASE_PATH . '/templates/admin/layout.php';
   <form method="POST" action="<?= h(admin_url('social/' . $account['id'] . '/block')) ?>">
     <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
     <div class="form-group">
-      <label>Handle or Actor URI</label>
-      <input type="text" name="target_uri" required placeholder="@user@instance.example.com">
+      <label for="block-target">Handle or Actor URI</label>
+      <input type="text" id="block-target" name="target_uri" required placeholder="@user@instance.example.com">
     </div>
     <button type="submit" class="btn btn-danger">Block</button>
   </form>

@@ -17,8 +17,9 @@ document.addEventListener('click', function (e) {
   if (!btn) return;
   var box = btn.nextElementSibling;
   if (!box) return;
-  box.style.display = box.style.display === 'block' ? '' : 'block';
-  btn.remove();
+  var open = box.style.display !== 'block';
+  box.style.display = open ? 'block' : '';
+  btn.setAttribute('aria-expanded', open ? 'true' : 'false');
 });
 
 // Select-all on click — read-only inputs with data-select-on-click

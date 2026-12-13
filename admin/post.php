@@ -31,17 +31,21 @@ if ($postAction === 'create' && is_post()) {
         $visibility = 'public';
     }
 
-    if (empty($content) && empty($mediaIds)) {
-        // Nothing to post — clear any pending draft media and reload
-        $pending = db_all(
-            "SELECT id FROM media_attachments WHERE account_id = ? AND post_id IS NULL",
-            [$account['id']]
-        );
-        foreach ($pending as $m) {
-            delete_media_attachment((int)$m['id'], (int)$account['id']);
+    // A file attached in the compose form is uploaded with the post, so the
+    // typed text survives. On failure the form re-renders with what was typed.
+    if (!empty($_FILES['file']['name'])) {
+        try {
+            $mediaIds[] = handle_media_upload($_FILES['file'], (int)$account['id'], trim($_POST['alt_text'] ?? ''));
+        } catch (RuntimeException $e) {
+            $postError = 'Not published — the attachment failed: ' . $e->getMessage();
         }
-        redirect(admin_url('post/' . $botId));
-    } else {
+    }
+
+    if (empty($postError) && empty($content) && empty($mediaIds)) {
+        $postError = 'Not published — write something or attach media.';
+    }
+
+    if (empty($postError)) {
         require_once LIB_PATH . '/posting.php';
         create_post($account, [
             'content'         => $content,

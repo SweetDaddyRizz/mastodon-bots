@@ -90,7 +90,11 @@ try {
     echo json_encode(['id' => $id, 'url' => $att['file_url'], 'mime_type' => $att['mime_type'], 'alt_text' => $att['alt_text']]);
 } catch (RuntimeException $e) {
     if ($redirectTo) {
-        header('Location: ' . $redirectTo . '?upload_error=' . rawurlencode($e->getMessage()));
+        // The query goes before any #fragment, or the browser never sends it.
+        [$path, $fragment] = array_pad(explode('#', $redirectTo, 2), 2, null);
+        $sep = str_contains($path, '?') ? '&' : '?';
+        header('Location: ' . $path . $sep . 'upload_error=' . rawurlencode($e->getMessage())
+            . ($fragment !== null ? '#' . $fragment : ''));
         exit;
     }
     http_response_code(422);
