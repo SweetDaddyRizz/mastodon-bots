@@ -343,7 +343,8 @@ function url_guard_absolutize(string $location, string $base): string
         return $origin . $location;
     }
 
-    $dir = rtrim(dirname($parts['path'] ?? '/'), '/');
+    // dirname() answers '\' for a root-level path on Windows.
+    $dir = rtrim(str_replace('\\', '/', dirname($parts['path'] ?? '/')), '/');
     return $origin . $dir . '/' . $location;
 }
 

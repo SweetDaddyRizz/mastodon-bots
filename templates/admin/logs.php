@@ -170,7 +170,7 @@ foreach ($accounts as $acc) {
         <?php endif; ?>
       </td>
       <td class="log-type-cell" data-label="Type"><?= h($type) ?></td>
-      <td class="log-summary-cell" data-label="Summary"><?= $summary ?: '—' ?></td>
+      <td class="log-summary-cell" data-label="Summary"><span class="log-cell-value"><?= $summary ?: '—' ?></span></td>
       <td data-label="Status">
         <?php if ($log['status'] === 'delivered' || $log['status'] === 'received'): ?>
         <span class="badge badge-success"><?= h($log['status']) ?></span>
@@ -180,12 +180,12 @@ foreach ($accounts as $acc) {
         <span class="badge badge-warning"><?= h($log['status']) ?></span>
         <?php endif; ?>
       </td>
-      <td class="log-target-cell" data-label="Target"><?php
+      <td class="log-target-cell" data-label="Target"><span class="log-cell-value"><?php
         // Same treatment as object ids: a link only for real http(s) URLs,
         // escaped text for anything else.
         $target = (string)($log['target_inbox'] ?: $log['remote_actor'] ?: '');
         echo $target === '' ? '—' : $objLink($target);
-      ?></td>
+      ?></span></td>
       <td class="log-time-cell" data-label="Time"><?= h(format_datetime($log['created_at'], 'M j H:i')) ?></td>
       <td data-label="Details">
         <?php if (!empty($log['error'])): ?>

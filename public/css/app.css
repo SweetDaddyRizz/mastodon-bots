@@ -80,6 +80,31 @@ a {
 a:hover {
     text-decoration: underline
 }
+img,
+video {
+    max-width: 100%
+}
+/* Long URLs and handles wrap instead of widening the page on phones. */
+h1,
+h2,
+.site-name,
+nav a,
+.bot-name,
+.bot-handle,
+.bot-bio,
+.recent-text,
+.profile-name,
+.profile-username,
+.profile-bio,
+.profile-fields td,
+.profile-moved,
+.post-handle,
+.post-reply-indicator,
+.post-quote-box,
+.post-content-body,
+.cw-summary {
+    overflow-wrap: anywhere
+}
 .container {
     max-width: 65rem;
     margin: 0 auto;
@@ -224,7 +249,7 @@ footer {
 }
 .bots-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(17.5rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(17.5rem, 100%), 1fr));
     gap: 1rem;
     list-style: none
 }
@@ -397,6 +422,7 @@ a:has(.profile-avatar):hover .profile-avatar {
 .profile-fields {
     margin-top: 1rem;
     border-collapse: collapse;
+    table-layout: fixed;
     width: 100%;
     font-size: .9rem
 }
@@ -409,7 +435,6 @@ a:has(.profile-avatar):hover .profile-avatar {
 .profile-fields .field-label {
     padding: 0.375rem 0.75rem;
     color: var(--text-muted);
-    white-space: nowrap;
     font-weight: 600;
     width: 30%
 }
@@ -431,7 +456,8 @@ a:has(.profile-avatar):hover .profile-avatar {
 }
 .profile-tabs {
     display: flex;
-    gap: 1rem;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
     margin-bottom: 0.75rem;
     font-size: .9rem
 }
@@ -591,6 +617,32 @@ a:has(.profile-avatar):hover .profile-avatar {
 @media (max-width: 30rem) {
     .post-card--reply {
         margin-left: calc(var(--thread-depth) * 0.5rem)
+    }
+}
+
+/* === Phones === */
+@media (max-width: 36rem) {
+    .card {
+        padding: 1rem
+    }
+    .post-avatar {
+        width: 2.5rem;
+        height: 2.5rem
+    }
+    .profile-header-image {
+        height: 8rem
+    }
+    /* On its own line under the name, the counts read better on the left. */
+    .profile-counts {
+        margin-left: 0;
+        text-align: left;
+        width: 100%
+    }
+    .empty-state {
+        padding: 1.5rem 1rem
+    }
+    footer {
+        padding: 1.5rem 1rem
     }
 }
 

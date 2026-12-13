@@ -125,7 +125,7 @@ test_group('the target column is escaped and linked the same way');
 $targetCode = extract_source(
     'templates/admin/logs.php',
     '// Same treatment as object ids',
-    '?></td>'
+    '?></span></td>'
 );
 
 /**

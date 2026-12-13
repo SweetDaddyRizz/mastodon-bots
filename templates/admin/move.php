@@ -18,7 +18,7 @@ require BASE_PATH . '/templates/admin/layout.php';
 <!-- Current State -->
 <div class="card">
   <h2>Current Status</h2>
-  <table>
+  <table class="move-status">
     <tr><th class="move-table-label">Actor URI</th><td><code><?= h(actor_url($account['username'])) ?></code></td></tr>
     <tr>
       <th>movedTo</th>

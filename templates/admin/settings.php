@@ -128,6 +128,7 @@ require BASE_PATH . '/templates/admin/layout.php';
     Inboxes currently in a failing streak. Those still failing after
     <?= h($settings['dead_inbox_days']) ?> day(s) are pruned automatically.
   </p>
+  <div class="table-scroll">
   <table class="table">
     <thead>
       <tr><th>Inbox</th><th>Failing since</th><th>Attempts</th><th>Affects</th><th>Last error</th></tr>
@@ -142,11 +143,12 @@ require BASE_PATH . '/templates/admin/layout.php';
           <?= (int)$fi['follower_count'] ?> follower(s)<?php if ((int)$fi['relay_count'] > 0): ?>,
           <?= (int)$fi['relay_count'] ?> relay sub(s)<?php endif; ?>
         </td>
-        <td><?= h($fi['last_error']) ?></td>
+        <td class="failing-inbox-error"><?= h($fi['last_error']) ?></td>
       </tr>
 <?php endforeach; ?>
     </tbody>
   </table>
+  </div>
 <?php endif; ?>
 
 <?php if ((int)$settings['dead_inbox_days'] > 0): ?>
