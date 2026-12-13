@@ -6,7 +6,7 @@ require BASE_PATH . '/templates/admin/layout.php';
 <h1>Posts for @<?= h($account['username']) ?></h1>
 
 <div class="section-nav">
-  <a href="<?= h(admin_url('bots')) ?>" class="btn btn-secondary btn-sm">← Bots</a>
+  <a href="<?= h(admin_url()) ?>" class="btn btn-secondary btn-sm">← Bots</a>
   <a href="<?= h(admin_url('bots/' . $account['id'] . '/edit')) ?>" class="btn btn-secondary btn-sm">Edit</a>
   <span class="nav-current">Post</span>
   <a href="<?= h(admin_url('social/' . $account['id'])) ?>" class="btn btn-secondary btn-sm">Social</a>
@@ -107,14 +107,17 @@ require BASE_PATH . '/templates/admin/layout.php';
       <button type="submit" class="btn btn-primary">Publish Post</button>
       <a href="<?= h(admin_url('post/' . $account['id'])) ?>#upload" class="btn btn-secondary">Upload Media</a>
       <?php if (!empty($pendingMedia)): ?>
-      <form method="POST" action="<?= h(admin_url('post/' . $account['id'] . '/clear_draft')) ?>"
-            data-confirm="Delete all uploaded draft media?" style="display:inline">
-        <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
-        <button type="submit" class="btn btn-danger">Clear Draft</button>
-      </form>
+      <button type="submit" form="clear-draft-form" class="btn btn-danger">Clear Draft</button>
       <?php endif; ?>
     </div>
   </form>
+  <?php // Kept outside the compose form: nested forms are invalid, and the browser would submit (publish) the compose form instead. ?>
+  <?php if (!empty($pendingMedia)): ?>
+  <form id="clear-draft-form" method="POST" action="<?= h(admin_url('post/' . $account['id'] . '/clear_draft')) ?>"
+        data-confirm="Delete all uploaded draft media?">
+    <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
+  </form>
+  <?php endif; ?>
 </div>
 
 <!-- Media Upload -->

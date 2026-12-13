@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 // $adminSegs: ['bots'], ['bots','create'], ['bots','N'], ['bots','N','edit'], ['bots','N','delete']
 $botId     = isset($adminSegs[1]) && is_numeric($adminSegs[1]) ? (int)$adminSegs[1] : null;
-$botAction = $adminSegs[2] ?? ($adminSegs[1] === 'create' ? 'create' : '');
+$botAction = $adminSegs[2] ?? (($adminSegs[1] ?? '') === 'create' ? 'create' : '');
 
 // List view is now the dashboard
 if ($botAction === '' && !$botId) {
@@ -68,7 +68,6 @@ if ($botAction === 'edit' && $botId && is_post()) {
     $discoverable             = isset($_POST['discoverable']) ? 1 : 0;
     $indexable                = isset($_POST['indexable']) ? 1 : 0;
     $noindex                  = isset($_POST['searchengine_index']) ? 0 : 1;
-    $locked                   = isset($_POST['locked']) ? 1 : 0;
     $manuallyApprovesFollowers = isset($_POST['manually_approves_followers']) ? 1 : 0;
     $fediverseCreator          = trim($_POST['fediverse_creator'] ?? '');
 
@@ -118,10 +117,10 @@ if ($botAction === 'edit' && $botId && is_post()) {
     db_run(
         "UPDATE accounts
          SET display_name = ?, bio = ?, password_hash = ?, discoverable = ?, indexable = ?,
-             noindex = ?, locked = ?, manually_approves_followers = ?, profile_fields = ?,
+             noindex = ?, manually_approves_followers = ?, profile_fields = ?,
              featured_hashtags = ?, fediverse_creator = ?
          WHERE id = ?",
-        [$displayName, $bio, $pwHash, $discoverable, $indexable, $noindex, $locked, $manuallyApprovesFollowers, $profileFieldsJson, $featuredHashtagsJson, $fediverseCreator, $botId]
+        [$displayName, $bio, $pwHash, $discoverable, $indexable, $noindex, $manuallyApprovesFollowers, $profileFieldsJson, $featuredHashtagsJson, $fediverseCreator, $botId]
     );
 
     // Announce the edited profile so remote servers pick it up now instead of

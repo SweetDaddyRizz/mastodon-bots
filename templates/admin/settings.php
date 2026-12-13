@@ -41,7 +41,7 @@ require BASE_PATH . '/templates/admin/layout.php';
 
     <div class="form-group">
       <label>Web cron URL</label>
-      <input type="text" value="<?= h($settings['cron_queue_url']) ?>" readonly onclick="this.select()">
+      <input type="text" value="<?= h($settings['cron_queue_url']) ?>" readonly data-select-on-click>
       <small class="form-hint">
         Deliveries to followers are queued; something has to drain that queue every minute or
         nothing goes out. With shell access run <code>php bin/queue.php</code> from cron —
@@ -151,7 +151,7 @@ require BASE_PATH . '/templates/admin/layout.php';
 
 <?php if ((int)$settings['dead_inbox_days'] > 0): ?>
   <form method="POST" action="<?= h(admin_url('settings')) ?>"
-        onsubmit="return confirm('Retire followers and relay subscriptions on every inbox that has been failing for the full grace period?');">
+        data-confirm="Retire followers and relay subscriptions on every inbox that has been failing for the full grace period?">
     <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
     <input type="hidden" name="action" value="prune_dead">
     <button type="submit" class="btn btn-secondary">

@@ -21,6 +21,12 @@ document.addEventListener('click', function (e) {
   btn.remove();
 });
 
+// Select-all on click — read-only inputs with data-select-on-click
+document.addEventListener('click', function (e) {
+  var input = e.target.closest('[data-select-on-click]');
+  if (input) input.select();
+});
+
 // Logs filter selects — redirect on change
 (function () {
   var container = document.getElementById('logs-filters');

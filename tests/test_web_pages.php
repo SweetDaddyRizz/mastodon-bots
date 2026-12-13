@@ -123,4 +123,9 @@ check('placeholder avatar letter hidden from screen readers', str_contains($home
 check('recent posts are a list', str_contains($home, '<ul class="recent-posts">') && !str_contains($home, '<table'));
 check('homepage count matches the profile', str_contains($home, '28 posts'));
 
+test_group('an empty display name falls back to the username');
+db_run("UPDATE accounts SET display_name = '' WHERE id = ?", [$botId]);
+$unnamed = render_page($dir, 'public/actor.php', ['_route' => 'profile', 'username' => 'decoder'], '/@decoder');
+check('post author link is not blank', (bool) preg_match('#class="post-author">\s*decoder\s*</a>#', $unnamed));
+
 test_finish();

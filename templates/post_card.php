@@ -25,7 +25,7 @@ $avatar = !empty($post['avatar_path'])
     <div class="post-content">
       <div class="post-meta">
         <a href="<?= h(profile_url($post['username'] ?? '')) ?>" class="post-author">
-          <?= h($post['display_name'] ?? $post['username'] ?? '') ?>
+          <?= h(($post['display_name'] ?? '') ?: ($post['username'] ?? '')) ?>
         </a>
         <span class="post-handle">@<?= h($post['username'] ?? '') ?>@<?= h(get_domain()) ?></span>
         <a href="<?= h($_postUrl) ?>" class="post-time">
