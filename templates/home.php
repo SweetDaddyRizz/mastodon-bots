@@ -85,8 +85,7 @@ require BASE_PATH . '/templates/layout.php';
     <p class="bot-bio"><?= h(mb_substr($acc['bio'], 0, 120)) ?><?= mb_strlen($acc['bio']) > 120 ? '…' : '' ?></p>
     <?php endif; ?>
     <?php if (!empty($recentPosts)): ?>
-    <h4 class="visually-hidden">Recent posts</h4>
-    <ul class="recent-posts">
+    <ul class="recent-posts" aria-label="Recent posts">
       <?php foreach ($recentPosts as $rp): ?>
       <li>
         <?php if ($rp['thumb']): ?>

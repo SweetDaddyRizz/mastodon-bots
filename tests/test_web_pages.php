@@ -120,7 +120,8 @@ check('bot name is the link, not the whole card', str_contains($home, '<h3 class
     && !preg_match('#<a [^>]*class="card#', $home));
 check('placeholder avatar letter hidden from screen readers', str_contains($home, '<div class="bot-avatar-placeholder" aria-hidden="true">')
     && str_contains($profile, '<div class="profile-avatar-placeholder" aria-hidden="true">'));
-check('recent posts are a list', str_contains($home, '<ul class="recent-posts">') && !str_contains($home, '<table'));
+check('recent posts are a list', str_contains($home, '<ul class="recent-posts"') && !str_contains($home, '<table'));
+check('recent posts are a labelled list, not a heading', str_contains($home, 'aria-label="Recent posts"') && !str_contains($home, '>Recent posts</h'));
 check('homepage count matches the profile', str_contains($home, '28 posts'));
 
 test_group('an empty display name falls back to the username');
