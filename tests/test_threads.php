@@ -104,4 +104,33 @@ check('sibling reply not shown under this post', !str_contains($page, 'other bot
 check('nested reply indented', str_contains($page, '--thread-depth: 1'));
 check('no redundant "Reply to" in the thread', !str_contains($page, 'Reply to'));
 
+test_group('the opened post');
+check('no heading repeating the post', !str_contains($page, '<h1'));
+check('only the opened post is marked as such', substr_count($page, 'post-card--focus') === 1);
+check('its counts are spelled out', str_contains($page, '<span class="post-stat-word"> replies</span>'));
+check('the others keep them for screen readers', str_contains($page, '<span class="visually-hidden"> replies</span>'));
+check('its full date is shown', str_contains($page, 'December 9, 2026'));
+check('its address is offered for remote replies', str_contains($page, 'value="https://bot.example/@decoder/2" readonly'));
+check('the thread script is loaded', str_contains($page, '/public/js/status.js'));
+check('no emoji icons', !preg_match('/❤️|🔁|↩️/u', $page));
+
+db_run("UPDATE posts SET updated_at = '2026-12-10 08:00:00' WHERE id = ?", [$r1['id']]);
+$page = render_page($dir, 'public/status.php', ['username' => 'decoder', 'status_id' => '2'], '/@decoder/2');
+check('an edit is shown with its time', str_contains($page, 'Edited <time datetime="2026-12-10T08:00:00Z">'));
+
+test_group('a content warning hides the post everywhere');
+db_run(
+    "INSERT INTO posts (account_id, activity_id, content_raw, content_html, content_warning, visibility, in_reply_to_id, published_at)
+     VALUES (?, 'https://bot.example/users/decoder/statuses/7', 'x', '<p>hidden flood details</p>', 'Flood damage', 'public', '', '2026-12-09 11:00:00')",
+    [$decoderId]
+);
+$cwPage = render_page($dir, 'public/status.php', ['username' => 'decoder', 'status_id' => '7'], '/@decoder/7');
+$head   = substr($cwPage, 0, (int) strpos($cwPage, '</head>'));
+check('the post itself is on the page', str_contains($cwPage, 'hidden flood details'));
+check('title, description and previews leave it out', !str_contains($head, 'hidden flood'), $head);
+check('they show the warning instead', str_contains($head, '<title>decoder: Content warning: Flood damage</title>'));
+$home = render_page($dir, 'public/home.php', [], '/');
+check('the homepage leaves it out', !str_contains($home, 'hidden flood'));
+check('and shows the warning', str_contains($home, 'Flood damage'));
+
 test_finish();

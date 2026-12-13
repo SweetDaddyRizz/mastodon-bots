@@ -16,7 +16,7 @@ $_lang      = post_lang($post);
 $_hasCw     = !empty($post['content_warning']);
 $avatar = !empty($post['avatar_path'])
     ? base_url() . '/uploads/avatars/' . $post['avatar_path']
-    : 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="%231877f2"/><text x="50%" y="55%" font-size="20" text-anchor="middle" fill="white">' . strtoupper(substr($post['username'] ?? 'B', 0, 1)) . '</text></svg>';
+    : 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="%231877f2"/><text x="50%" y="52%" font-size="20" font-family="system-ui,sans-serif" text-anchor="middle" dominant-baseline="middle" fill="white">' . strtoupper(substr($post['username'] ?? 'B', 0, 1)) . '</text></svg>';
 ?>
 <article class="card post-card<?= $_isDetail ? ' post-card--focus' : '' ?><?= $_depth ? ' post-card--reply' : '' ?>"
          id="post-<?= h((string)$post['id']) ?>"<?= $_depth ? ' style="--thread-depth: ' . $_depth . '"' : '' ?>>
@@ -28,9 +28,12 @@ $avatar = !empty($post['avatar_path'])
           <?= h(($post['display_name'] ?? '') ?: ($post['username'] ?? '')) ?>
         </a>
         <span class="post-handle">@<?= h($post['username'] ?? '') ?>@<?= h(get_domain()) ?></span>
+        <?php // The opened post shows its full date below the text instead. ?>
+        <?php if (!$_isDetail): ?>
         <a href="<?= h($_postUrl) ?>" class="post-time">
           <time datetime="<?= h(ap_timestamp($post['published_at'] ?? null)) ?>"><?= h(format_datetime($post['published_at'] ?? null, 'M j, Y g:i A')) ?></time>
         </a>
+        <?php endif; ?>
       </div>
 
       <?php if ($_parent): ?>
@@ -60,7 +63,7 @@ $avatar = !empty($post['avatar_path'])
       <?php endif; ?>
 
       <?php if (!empty($post['attachments'])): ?>
-      <div class="media-grid">
+      <div class="media-grid<?= count($post['attachments']) > 1 ? ' media-grid--multi' : '' ?>">
         <?php foreach ($post['attachments'] as $att): ?>
           <?php if (str_starts_with($att['mime_type'], 'image/')): ?>
             <figure class="media-figure">
@@ -93,23 +96,36 @@ $avatar = !empty($post['avatar_path'])
       </details>
       <?php endif; ?>
 
+      <?php if ($_isDetail): ?>
+      <p class="post-detail-time">
+        <time datetime="<?= h(ap_timestamp($post['published_at'] ?? null)) ?>"><?= h(format_datetime($post['published_at'] ?? null, 'F j, Y, g:i A')) ?></time>
+        <?php if (!empty($post['updated_at'])): ?>
+        · Edited <time datetime="<?= h(ap_timestamp($post['updated_at'])) ?>"><?= h(format_datetime($post['updated_at'], 'M j, Y, g:i A')) ?></time>
+        <?php endif; ?>
+      </p>
+      <?php endif; ?>
+
       <div class="post-footer">
         <?php if ($post['visibility'] !== 'public'): ?>
         <span class="tag"><?= h($post['visibility']) ?></span>
         <?php endif; ?>
+        <?php if (!$_isDetail && !empty($post['updated_at'])): ?>
+        <span class="post-edited" title="Edited <?= h(format_datetime($post['updated_at'], 'M j, Y, g:i A')) ?>">edited</span>
+        <?php endif; ?>
         <ul class="post-stats">
           <?php foreach ([
-              ['↩️', 'replies_count', 'reply',  'replies'],
-              ['❤️', 'likes_count',   'like',   'likes'],
-              ['🔁', 'boosts_count',  'boost',  'boosts'],
-              ['💬', 'quotes_count',  'quote',  'quotes'],
+              ['reply', 'replies_count', 'reply',  'replies'],
+              ['like',  'likes_count',   'like',   'likes'],
+              ['boost', 'boosts_count',  'boost',  'boosts'],
+              ['quote', 'quotes_count',  'quote',  'quotes'],
           ] as [$_icon, $_key, $_one, $_many]):
               $_n     = (int)($post[$_key] ?? 0);
               $_label = $_n . ' ' . ($_n === 1 ? $_one : $_many);
               // The icon is decoration; the words carry the meaning, for
               // screen readers and (as a tooltip) for anyone unsure of an icon.
-              $_stat  = '<span aria-hidden="true">' . $_icon . '</span> ' . $_n
-                      . '<span class="visually-hidden"> ' . h($_n === 1 ? $_one : $_many) . '</span>';
+              // The opened post spells them out for everyone.
+              $_stat  = '<span class="post-stat-icon post-stat-icon--' . $_icon . '" aria-hidden="true"></span> ' . $_n
+                      . '<span class="' . ($_isDetail ? 'post-stat-word' : 'visually-hidden') . '"> ' . h($_n === 1 ? $_one : $_many) . '</span>';
           ?>
           <li class="post-stat" title="<?= h($_label) ?>">
             <?php if ($_key === 'replies_count' && !$_isDetail): ?>
@@ -121,6 +137,13 @@ $avatar = !empty($post['avatar_path'])
           <?php endforeach; ?>
         </ul>
       </div>
+
+      <?php if ($_isDetail): ?>
+      <div class="post-interact">
+        <label for="post-address-<?= h((string)$post['id']) ?>">To reply, like or boost from your own account, search for this address on your server:</label>
+        <input type="text" id="post-address-<?= h((string)$post['id']) ?>" value="<?= h($_postUrl) ?>" readonly data-select-on-focus>
+      </div>
+      <?php endif; ?>
     </div>
   </div>
 </article>

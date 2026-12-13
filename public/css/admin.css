@@ -120,6 +120,7 @@ th{font-weight:600;background:var(--table-head);color:var(--text-soft)}
 .post-list-body{flex:1;min-width:0}
 .post-cw-label{color:var(--warning);font-size:.85rem;margin-bottom:0.25rem}
 .post-content-text{font-size:.9rem}
+.post-content-text p+p{margin-top:0.75em}
 .post-thumbs{margin-top:0.5rem;display:flex;gap:0.375rem;flex-wrap:wrap}
 .post-thumb-img{width:5rem;height:3.75rem;object-fit:cover;border-radius:0.25rem}
 .post-thumb-label{background:var(--surface-sunken);padding:0.25rem 0.5rem;border-radius:0.25rem;font-size:.8rem}

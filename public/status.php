@@ -54,11 +54,16 @@ foreach ([&$_ancestors, &$_descendants] as &$_list) {
 }
 unset($_list);
 
-$pageTitle = ($account['display_name'] ?: $account['username']) . ': ' . mb_substr(html_entity_decode(strip_tags($post['content_html']), ENT_QUOTES | ENT_HTML5, 'UTF-8'), 0, 80);
-$metaDesc  = meta_description($post['content_html']);
-
-// Behind a content warning the preview should reveal the warning, not the post.
+// Behind a content warning the title, description and link preview show the
+// warning, never the post.
 $_sensitive = !empty($post['content_warning']);
+$_teaser    = $_sensitive
+    ? 'Content warning: ' . $post['content_warning']
+    : html_entity_decode(strip_tags($post['content_html']), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+$_teaser    = trim(preg_replace('/\s+/u', ' ', $_teaser));
+$pageTitle  = ($account['display_name'] ?: $account['username']) . ': '
+            . (mb_strlen($_teaser) > 80 ? mb_substr($_teaser, 0, 79) . '…' : $_teaser);
+$metaDesc   = meta_description($_sensitive ? $_teaser : $post['content_html']);
 $_ogImage = null;
 $_ogVideo = null;
 if (!$_sensitive) {
@@ -82,7 +87,7 @@ if (!empty($account['fediverse_creator'])) {
 $headTags .= social_meta_tags([
     'type'           => 'article',
     'title'          => $pageTitle,
-    'description'    => $_sensitive ? meta_description($post['content_warning']) : $metaDesc,
+    'description'    => $metaDesc,
     'url'            => $_postUrl,
     'image'          => $_ogImage['file_url'] ?? $_fallbackImage,
     'image_alt'      => $_ogImage
@@ -95,13 +100,13 @@ $headTags .= social_meta_tags([
     'published_time' => ap_timestamp($post['published_at'] ?? null),
     'username'       => $account['username'],
 ]);
+// Scrolls to this post when earlier posts in the thread sit above it.
+$headTags .= '<script src="' . h(site_url('public/js/status.js')) . '" defer></script>' . "\n";
 
 require BASE_PATH . '/templates/layout.php';
 
+echo '<div class="status-page">';
 echo '<div class="back-nav"><a href="' . h(profile_url($username)) . '" class="btn btn-secondary btn-sm">← Back to profile</a></div>';
-$_h1Text = trim(strtok(html_entity_decode(strip_tags($post['content_html']), ENT_QUOTES | ENT_HTML5, 'UTF-8'), "\n"));
-if (empty($_h1Text)) $_h1Text = $account['display_name'] ?: $account['username'];
-echo '<h1 class="post-detail-heading" lang="' . h(post_lang($post)) . '">' . h(mb_substr($_h1Text, 0, 120)) . '</h1>';
 
 echo '<div class="thread">';
 $_detailPost = $post;
@@ -119,6 +124,7 @@ $parentShown  = true;
 foreach ($_descendants as $post) {
     require BASE_PATH . '/templates/post_card.php';
 }
+echo '</div>';
 echo '</div>';
 
 require BASE_PATH . '/templates/layout_end.php';

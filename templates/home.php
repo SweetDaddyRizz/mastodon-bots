@@ -49,13 +49,16 @@ require BASE_PATH . '/templates/layout.php';
   ?>
   <?php
     $recentPosts = db_all(
-        "SELECT p.id, p.content_html, p.published_at, p.language FROM posts p
+        "SELECT p.id, p.content_html, p.content_warning, p.published_at, p.language FROM posts p
          WHERE p.account_id = ? AND p.deleted_at IS NULL AND p.visibility = 'public'
            AND COALESCE(p.in_reply_to_id, '') = ''
          ORDER BY p.published_at DESC LIMIT 3",
         [$acc['id']]
     );
     foreach ($recentPosts as &$rp) {
+        // Behind a content warning only the warning shows: no text, no thumbnail.
+        $rp['thumb'] = null;
+        if (!empty($rp['content_warning'])) continue;
         $thumb = db_get(
             "SELECT file_url, mime_type FROM media_attachments WHERE post_id = ? AND mime_type LIKE 'image/%' LIMIT 1",
             [$rp['id']]
@@ -91,8 +94,12 @@ require BASE_PATH . '/templates/layout.php';
         <?php if ($rp['thumb']): ?>
         <img src="<?= h($rp['thumb']['file_url']) ?>" alt="" loading="lazy" class="recent-thumb">
         <?php endif; ?>
+        <?php if (!empty($rp['content_warning'])): ?>
+        <span class="recent-text recent-cw" lang="<?= h(post_lang($rp)) ?>"><span aria-hidden="true">⚠️</span> <?= h(mb_substr($rp['content_warning'], 0, 80)) ?><?= mb_strlen($rp['content_warning']) > 80 ? '…' : '' ?></span>
+        <?php else: ?>
         <?php $_plain = html_entity_decode(strip_tags($rp['content_html']), ENT_QUOTES | ENT_HTML5, 'UTF-8'); ?>
         <span class="recent-text" lang="<?= h(post_lang($rp)) ?>"><?= h(mb_substr($_plain, 0, 80)) ?><?= mb_strlen($_plain) > 80 ? '…' : '' ?></span>
+        <?php endif; ?>
         <time class="recent-time" datetime="<?= h(ap_timestamp($rp['published_at'])) ?>"><?= h(format_datetime($rp['published_at'], 'M j')) ?></time>
       </li>
       <?php endforeach; ?>

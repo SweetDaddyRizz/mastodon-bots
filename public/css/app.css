@@ -344,6 +344,9 @@ footer {
     min-width: 0;
     line-height: 1.3
 }
+.recent-cw {
+    color: var(--warning)
+}
 .recent-time {
     white-space: nowrap;
     color: var(--text-muted);
@@ -514,6 +517,10 @@ a:has(.profile-avatar):hover .profile-avatar {
 .post-content-body {
     margin-top: 0.5rem
 }
+/* Keep the writer's paragraph breaks visible. */
+.post-content-body p + p {
+    margin-top: 0.75em
+}
 /* Links inside written text need more than colour to stand out. */
 .post-content-body a,
 .profile-bio a,
@@ -556,8 +563,18 @@ a:has(.profile-avatar):hover .profile-avatar {
 }
 .media-img {
     width: 100%;
+    /* A tall photo fits the screen; the link opens it full size. */
+    max-height: 80vh;
     border-radius: 0.375rem;
     object-fit: contain
+}
+/* Several attachments sit two to a row, cropped to one shape. */
+.media-grid--multi {
+    grid-template-columns: repeat(2, minmax(0, 1fr))
+}
+.media-grid--multi .media-img {
+    aspect-ratio: 4 / 3;
+    object-fit: cover
 }
 .media-caption {
     font-size: .75rem;
@@ -592,6 +609,31 @@ a:has(.profile-avatar):hover .profile-avatar {
     margin: 0;
     padding: 0
 }
+.post-edited {
+    margin-right: 0.75rem
+}
+/* Line icons drawn in the text colour, so they match on every device. */
+.post-stat-icon {
+    display: inline-block;
+    width: 1.1em;
+    height: 1.1em;
+    vertical-align: -0.2em;
+    background: currentColor;
+    -webkit-mask: var(--icon) center / contain no-repeat;
+    mask: var(--icon) center / contain no-repeat
+}
+.post-stat-icon--reply {
+    --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 14 4 9l5-5'/%3E%3Cpath d='M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5V20'/%3E%3C/svg%3E")
+}
+.post-stat-icon--like {
+    --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20s-7-4.3-9.2-8.6A5 5 0 0 1 12 6.3a5 5 0 0 1 9.2 5.1C19 15.7 12 20 12 20z'/%3E%3C/svg%3E")
+}
+.post-stat-icon--boost {
+    --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m17 2 4 4-4 4'/%3E%3Cpath d='M3 11V9a3 3 0 0 1 3-3h15'/%3E%3Cpath d='m7 22-4-4 4-4'/%3E%3Cpath d='M21 13v2a3 3 0 0 1-3 3H3'/%3E%3C/svg%3E")
+}
+.post-stat-icon--quote {
+    --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z'/%3E%3C/svg%3E")
+}
 .visually-hidden {
     position: absolute;
     width: 1px;
@@ -605,11 +647,51 @@ a:has(.profile-avatar):hover .profile-avatar {
 }
 
 /* === Thread (status page) === */
+/* One readable column, like a Mastodon thread. */
+.status-page {
+    max-width: 42rem;
+    margin: 0 auto
+}
 .thread .post-card {
     margin-bottom: 0.5rem
 }
 .post-card--focus {
-    border-left: 0.1875rem solid var(--highlight)
+    border-left: 0.1875rem solid var(--highlight);
+    scroll-margin-top: 1rem
+}
+.post-card--focus .post-content-body {
+    font-size: 1.125rem
+}
+.post-detail-time {
+    margin-top: 0.75rem;
+    font-size: .85rem;
+    color: var(--text-muted)
+}
+.post-card--focus .post-footer {
+    margin-top: 0.5rem;
+    padding-top: 0.5rem;
+    border-top: 0.0625rem solid var(--border);
+    font-size: .85rem
+}
+.post-interact {
+    margin-top: 0.75rem;
+    font-size: .8rem;
+    color: var(--text-muted)
+}
+.post-interact label {
+    display: block;
+    margin-bottom: 0.25rem
+}
+.post-interact input {
+    width: 100%;
+    padding: 0.375rem 0.5rem;
+    border: 0.0625rem solid var(--border-strong);
+    border-radius: 0.375rem;
+    background: var(--surface-alt);
+    color: var(--text);
+    font: inherit;
+    /* 16px: iOS zooms into smaller fields when they are tapped. */
+    font-size: 1rem
 }
 .post-card--reply {
     margin-left: calc(var(--thread-depth) * 1.25rem)
@@ -628,6 +710,10 @@ a:has(.profile-avatar):hover .profile-avatar {
     .post-avatar {
         width: 2.5rem;
         height: 2.5rem
+    }
+    /* The time follows the handle instead of sitting alone on its own row. */
+    .post-time {
+        margin-left: 0
     }
     .profile-header-image {
         height: 8rem
@@ -653,9 +739,5 @@ a:has(.profile-avatar):hover .profile-avatar {
 
 /* === Back nav (status page) === */
 .back-nav {
-    margin-bottom: 0.75rem
-}
-.post-detail-heading {
-    font-size: 1.2rem;
     margin-bottom: 0.75rem
 }
