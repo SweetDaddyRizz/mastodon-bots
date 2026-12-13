@@ -20,18 +20,51 @@ services:
       DISPLAY_TIMEZONE: "${DISPLAY_TIMEZONE:-UTC}"
       PHP_MEMORY_LIMIT: "${PHP_MEMORY_LIMIT:-128M}"
       PHP_UPLOAD_MAX_FILESIZE: "${PHP_UPLOAD_MAX_FILESIZE:-40M}"
-      QUEUE_INTERVAL: "${QUEUE_INTERVAL:-5}"
+      # The `queue` service below drains the delivery queue.
+      QUEUE_WORKER: external
     volumes:
       - bot-data:/var/www/html/data
       - bot-uploads:/var/www/html/uploads
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/.well-known/nodeinfo"]
+      # Fails when the database is unavailable or deliveries have stalled.
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/health"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 10s
     # The application only needs to write to its two volumes.
     read_only: false
+    security_opt:
+      - no-new-privileges:true
+
+  # Sends queued deliveries (posts, profile updates, Accepts) to other servers.
+  # Its own container so it is supervised: if the loop dies, the container
+  # exits and Docker restarts it, instead of deliveries silently stopping while
+  # the web side keeps serving.
+  queue:
+    # Same image as `bot`; listing the build too means Compose never tries to
+    # pull "mastodon-bot" from a registry.
+    build: .
+    image: mastodon-bot
+    container_name: mastodon-bot-queue
+    command: ["queue-worker"]
+    restart: unless-stopped
+    init: true
+    depends_on:
+      - bot
+    environment:
+      PHP_MEMORY_LIMIT: "${PHP_MEMORY_LIMIT:-128M}"
+      QUEUE_INTERVAL: "${QUEUE_INTERVAL:-5}"
+    volumes:
+      - bot-data:/var/www/html/data
+      - bot-uploads:/var/www/html/uploads
+    healthcheck:
+      # The loop touches this file after every pass.
+      test: ["CMD-SHELL", "find /tmp/queue-heartbeat -mmin -2 | grep -q ."]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     security_opt:
       - no-new-privileges:true
 

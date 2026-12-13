@@ -210,6 +210,27 @@ function deliver_to_actor(array $activity, array $account, string $targetActorUr
 }
 
 /**
+ * Queue an activity for a remote actor whose document is already in hand —
+ * the replies an inbox sends (Accepts) to the signer it just verified.
+ *
+ * Queued rather than sent inline, so a remote server that is briefly down
+ * still gets its Accept on a later retry instead of showing the follow as
+ * pending forever, and the inbox request answers without waiting on it.
+ */
+function queue_to_actor(array $activity, array $account, array $actor): void
+{
+    $inbox = ($actor['endpoints']['sharedInbox'] ?? '') ?: ($actor['inbox'] ?? '');
+    if (!is_string($inbox) || $inbox === '')
+        return;
+
+    $body = json_encode($activity, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    if ($body === false)
+        return;
+
+    queue_delivery($inbox, $body, $account, $activity['type'] ?? 'Activity');
+}
+
+/**
  * Oldest failed outbound delivery that may still be replayed, in hours.
  * Anything older than this is considered dead and is not offered for retry.
  */
@@ -374,6 +395,30 @@ function queue_acquire_worker_slot(): mixed
 }
 
 /**
+ * How long a delivery may sit due (or claimed by a run) before /health reports
+ * the queue as stalled. A healthy drainer picks rows up within its polling
+ * interval and finishes a run in under a minute; this leaves room for a
+ * backlog after a burst while still catching a drainer that has stopped.
+ */
+const QUEUE_STALL_SECONDS = 900;
+
+/**
+ * How long the most-delayed delivery has been waiting, in seconds: the oldest
+ * row that is due but unclaimed (counted from when it became due), or claimed
+ * by a run that has not finished (counted from the claim). 0 when nothing waits.
+ */
+function queue_delay_seconds(): int
+{
+    $row = db_get(
+        "SELECT CAST(strftime('%s', 'now') - strftime('%s', MIN(COALESCE(claimed_at, next_attempt_at))) AS INTEGER) AS wait
+         FROM delivery_queue
+         WHERE claimed_at IS NOT NULL OR next_attempt_at <= datetime('now')"
+    );
+
+    return max(0, (int) ($row['wait'] ?? 0));
+}
+
+/**
  * Secret used by the web cron endpoint, generated on first use.
  *
  * The queue has to be drainable on hosting without shell access, which means
@@ -486,7 +531,7 @@ function drain_delivery_queue(int $limit = QUEUE_BATCH_SIZE, int $maxSeconds = Q
                 deliver_transport_error($result),
                 (int) $row['log_id']
             );
-            queue_settle_row($row, $ok, $stats);
+            queue_settle_row($row, $ok, $stats, deliver_is_permanent_failure((int) $result['status']));
         },
         QUEUE_CONCURRENCY,
         15,
@@ -508,13 +553,33 @@ function drain_delivery_queue(int $limit = QUEUE_BATCH_SIZE, int $maxSeconds = Q
 }
 
 /**
- * Remove a delivered queue row, or schedule a failed one for retry with backoff.
+ * Whether an inbox's answer means sending the same body again cannot succeed.
+ *
+ * Follows Mastodon: any 4xx except 401/403 (often a signature or key-fetch
+ * hiccup that clears up), 408 (timeout) and 429 (rate limit). Transport
+ * errors (0) and 5xx are temporary.
  */
-function queue_settle_row(array $row, bool $ok, array &$stats): void
+function deliver_is_permanent_failure(int $status): bool
+{
+    return $status >= 400 && $status < 500 && !in_array($status, [401, 403, 408, 429], true);
+}
+
+/**
+ * Remove a delivered queue row, or schedule a failed one for retry with
+ * backoff. A permanent failure is dropped at once; its log row already says
+ * failed, so it can still be replayed by hand.
+ */
+function queue_settle_row(array $row, bool $ok, array &$stats, bool $permanent = false): void
 {
     if ($ok) {
         db_run("DELETE FROM delivery_queue WHERE id = ?", [(int) $row['id']]);
         $stats['delivered']++;
+        return;
+    }
+
+    if ($permanent) {
+        db_run("DELETE FROM delivery_queue WHERE id = ?", [(int) $row['id']]);
+        $stats['failed']++;
         return;
     }
 

@@ -81,6 +81,9 @@ DirectoryIndex index.php
     # /cron/queue (web cron: drain the delivery queue)
     RewriteRule ^cron/queue$ index.php?_route=cron_queue [L,QSA]
 
+    # /health (database and delivery queue status, for monitoring)
+    RewriteRule ^health$ index.php?_route=health [L,QSA]
+
     # Homepage
     RewriteRule ^$ index.php?_route=home [L,QSA]
 

@@ -55,32 +55,41 @@ if (activity_seen_before((string)($activity['id'] ?? ''))) {
     exit;
 }
 
-// Check if sender is blocked
-$blocked = db_get(
-    "SELECT id FROM blocks WHERE account_id = ? AND target_uri = ?",
-    [$account['id'], $actorUri]
-);
-if ($blocked) {
-    http_response_code(200);
-    exit;
-}
+try {
+    // Check if sender is blocked
+    $blocked = db_get(
+        "SELECT id FROM blocks WHERE account_id = ? AND target_uri = ?",
+        [$account['id'], $actorUri]
+    );
+    if ($blocked) {
+        http_response_code(200);
+        exit;
+    }
 
-// Route activity types
-match ($activity['type']) {
-    'Follow'   => handle_follow($account, $actor, $activity, $body, $actorUri),
-    'Accept'   => handle_accept_activity($account, $actor, $activity, $body, $actorUri),
-    'Reject'   => handle_reject_activity($account, $actor, $activity, $body, $actorUri),
-    'Undo'     => handle_undo($account, $actor, $activity, $body, $actorUri),
-    'Like'     => handle_like($account, $actor, $activity, $body, $actorUri),
-    'Announce' => handle_announce($account, $actor, $activity, $body, $actorUri),
-    'Create'   => handle_create($account, $actor, $activity, $body, $actorUri),
-    'Update'   => handle_update_activity($account, $actor, $activity),
-    'Delete'   => handle_delete_activity($account, $actor, $activity, $body, $actorUri),
-    'Block'        => handle_block_activity($account, $actor, $activity, $body, $actorUri),
-    'Move'         => handle_move_activity($account, $actor, $activity, $body, $actorUri),
-    'QuoteRequest' => handle_quote_request($account, $actor, $activity, $actorUri),
-    default        => null,
-};
+    // Route activity types
+    match ($activity['type']) {
+        'Follow'   => handle_follow($account, $actor, $activity, $body, $actorUri),
+        'Accept'   => handle_accept_activity($account, $actor, $activity, $body, $actorUri),
+        'Reject'   => handle_reject_activity($account, $actor, $activity, $body, $actorUri),
+        'Undo'     => handle_undo($account, $actor, $activity, $body, $actorUri),
+        'Like'     => handle_like($account, $actor, $activity, $body, $actorUri),
+        'Announce' => handle_announce($account, $actor, $activity, $body, $actorUri),
+        'Create'   => handle_create($account, $actor, $activity, $body, $actorUri),
+        'Update'   => handle_update_activity($account, $actor, $activity),
+        'Delete'   => handle_delete_activity($account, $actor, $activity, $body, $actorUri),
+        'Block'        => handle_block_activity($account, $actor, $activity, $body, $actorUri),
+        'Move'         => handle_move_activity($account, $actor, $activity, $body, $actorUri),
+        'QuoteRequest' => handle_quote_request($account, $actor, $activity, $actorUri),
+        default        => null,
+    };
+} catch (Throwable $e) {
+    // Marked seen above, so without this the sender's retry would be dropped
+    // as a replay and the activity lost. The handlers are idempotent, so a
+    // retry after a partial run is safe.
+    activity_forget_seen((string)($activity['id'] ?? ''));
+    error_log('inbox: ' . ($activity['type'] ?? '?') . ' ' . ($activity['id'] ?? '') . ' failed: ' . $e->getMessage());
+    error_response(500, 'Processing failed; retry later');
+}
 
 http_response_code(202);
 header('Content-Type: application/json');
@@ -108,7 +117,7 @@ function handle_follow(array $account, array $actor, array $activity, string $bo
             [$account['id'], $actorUri]
         );
         $accept = build_accept_follow($account, $activity);
-        deliver_to_actor($accept, $account, $actorUri);
+        queue_to_actor($accept, $account, $actor);
     }
 }
 
@@ -266,7 +275,7 @@ function handle_create(array $account, array $actor, array $activity, string $bo
             $stampUrl = $post['activity_id'] . '/quotes/' . $stampUuid;
             // Send Accept{Create} with stamp URL so quoting server can set quoteAuthorization
             $accept = build_accept_quote_request($account, $activity, $stampUrl);
-            deliver_to_actor($accept, $account, $actorUri);
+            queue_to_actor($accept, $account, $actor);
         }
     }
 
@@ -369,5 +378,5 @@ function handle_quote_request(array $account, array $actor, array $activity, str
     $stampUrl = $post['activity_id'] . '/quotes/' . $stampUuid;
 
     $accept = build_accept_quote_request($account, $activity, $stampUrl);
-    deliver_to_actor($accept, $account, $actorUri);
+    queue_to_actor($accept, $account, $actor);
 }

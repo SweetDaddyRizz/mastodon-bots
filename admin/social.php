@@ -148,7 +148,12 @@ if ($action === 'accept_follower' && is_post()) {
         );
         $followActivity = ['id' => $follower['follow_activity_id'], 'type' => 'Follow', 'actor' => $followerUri, 'object' => actor_url($account['username'])];
         $accept = build_accept_follow($account, $followActivity);
-        deliver_to_actor($accept, $account, $followerUri);
+        // Queued, so it is retried if their server is briefly down. The inboxes
+        // were stored with the Follow, so nothing needs fetching.
+        queue_to_actor($accept, $account, [
+            'inbox'     => $follower['follower_inbox'],
+            'endpoints' => ['sharedInbox' => $follower['shared_inbox']],
+        ]);
     }
     redirect(admin_url('social/' . $botId . '?accepted=1'));
 }
@@ -165,7 +170,10 @@ if ($action === 'reject_follower' && is_post()) {
     if ($follower && !$follower['accepted']) {
         $followActivity = ['id' => $follower['follow_activity_id'], 'type' => 'Follow', 'actor' => $followerUri, 'object' => actor_url($account['username'])];
         $reject = build_reject_follow($account, $followActivity);
-        deliver_to_actor($reject, $account, $followerUri);
+        queue_to_actor($reject, $account, [
+            'inbox'     => $follower['follower_inbox'],
+            'endpoints' => ['sharedInbox' => $follower['shared_inbox']],
+        ]);
         db_run("DELETE FROM followers WHERE account_id = ? AND follower_uri = ?", [$account['id'], $followerUri]);
     }
     redirect(admin_url('social/' . $botId . '?rejected=1'));

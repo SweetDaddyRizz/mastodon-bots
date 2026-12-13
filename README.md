@@ -58,7 +58,14 @@ The database and uploads live in volumes, so they survive image rebuilds. Migrat
 | `PHP_MEMORY_LIMIT` | `128M` | PHP memory limit |
 | `PHP_UPLOAD_MAX_FILESIZE` | `40M` | Maximum media upload size |
 | `QUEUE_INTERVAL` | `5` | Seconds between delivery queue runs |
+| `QUEUE_WORKER` | `embedded` | `external` when the drainer runs in its own container (compose sets this) |
 | `HTTP_PORT` | `8080` | Host port (compose only) |
+
+Compose runs two containers from the same image: `bot` (the web server) and `queue` (`queue-worker`, which drains the delivery queue). Keeping the drainer in its own container means Docker restarts it if it dies, instead of deliveries silently stopping. The plain `docker run` above drains the queue inside the web container instead.
+
+### Monitoring
+
+`GET /health` answers `200` when the database responds and the delivery queue is moving, and `503` when the database is unavailable or a delivery has waited over 15 minutes (usually: the drainer has stopped). The Docker healthcheck uses it; point an outside uptime monitor at `https://your.domain/health` too, so you also hear about outages of the proxy or tunnel in front. Docker itself does not restart a container for being unhealthy.
 
 `DOMAIN_NAME` is baked into actor URIs, activity ids, and HTTP signature key ids. Changing it after the instance has federated will break references remote servers already hold — the bootstrap warns when it detects such a change.
 
@@ -73,7 +80,7 @@ Deliveries to followers are queued and drained once a minute; add:
 
 No shell access? Point a web cron service at the **Web cron URL** shown in admin Settings (`/cron/queue?key=…`) once a minute instead — same work, and the key is secret.
 
-Runs may overlap — up to **Parallel delivery workers** (Settings, default 3) at a time, each taking the oldest queued deliveries first, so the queue stays FIFO and a slow batch never delays the next minute. Without the cron entry nothing reaches followers. Failed deliveries retry with backoff (1m, 5m, 30m, 2h, 6h) and are given up on after 24h — they stay replayable from the admin Logs page. Single-target activities (Accept, Reject, Follow, relay operations) are sent immediately, not queued. Docker runs the drainer itself every `QUEUE_INTERVAL` seconds (default 5); no cron entry needed.
+Runs may overlap — up to **Parallel delivery workers** (Settings, default 3) at a time, each taking the oldest queued deliveries first, so the queue stays FIFO and a slow batch never delays the next minute. Without the cron entry nothing reaches followers. Failed deliveries retry with backoff (1m, 5m, 30m, 2h, 6h) and are given up on after 24h — they stay replayable from the admin Logs page. Answers that can never succeed (4xx other than 401, 403, 408 and 429, e.g. 410 Gone) are not retried. Accepts and Rejects of follows and quote requests are queued too, so they get the same retries; other single-target activities (Follow, Undo, Block, relay operations) are sent immediately. Docker runs the drainer itself every `QUEUE_INTERVAL` seconds (default 5); no cron entry needed.
 
 ### Tests
 

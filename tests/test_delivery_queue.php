@@ -2,7 +2,8 @@
 declare(strict_types=1);
 
 /**
- * The delivery queue drainer: how claimed rows are settled.
+ * The delivery queue drainer: how claimed rows are settled, which failures are
+ * retried, the delay /health reports, and Accepts going through the queue.
  *
  * Runs against a real SQLite database in a scratch directory. Every inbox here
  * is non-public, so the SSRF guard refuses it before any connection is made —
@@ -65,5 +66,50 @@ check_same('inbox health tracks each failing inbox', 3, (int) $health['n']);
 test_group('backoff is honoured');
 $again = drain_delivery_queue();
 check_same('nothing due on an immediate re-run', 0, $again['claimed']);
+
+test_group('answers that can never succeed are not retried');
+foreach ([400 => true, 404 => true, 410 => true, 422 => true, 401 => false, 403 => false,
+          408 => false, 429 => false, 500 => false, 503 => false, 0 => false] as $status => $permanent) {
+    check_same("{$status} " . ($permanent ? 'is permanent' : 'is retried'), $permanent, deliver_is_permanent_failure($status));
+}
+queue_delivery('https://10.0.0.9/inbox', $body, $bot, 'Create');
+$gone = db_get("SELECT * FROM delivery_queue WHERE inbox = 'https://10.0.0.9/inbox'");
+$s = ['claimed' => 0, 'delivered' => 0, 'failed' => 0, 'expired' => 0];
+queue_settle_row($gone, false, $s, true);
+check('a 410 Gone row is dropped, not rescheduled', db_get("SELECT 1 FROM delivery_queue WHERE id = ?", [(int) $gone['id']]) === null);
+check_same('and counted as failed', 1, $s['failed']);
+
+test_group('queue delay for /health');
+db_run("DELETE FROM delivery_queue");
+check_same('empty queue has no delay', 0, queue_delay_seconds());
+queue_delivery('https://10.0.0.5/inbox', $body, $bot, 'Create');
+db_run("UPDATE delivery_queue SET next_attempt_at = datetime('now', '+1 hour')");
+check_same('a row waiting out its backoff is not delayed', 0, queue_delay_seconds());
+db_run("UPDATE delivery_queue SET next_attempt_at = datetime('now', '-20 minutes')");
+$delay = queue_delay_seconds();
+check('a row due 20 minutes ago reports about 20 minutes', $delay >= 1195 && $delay <= 1210, (string) $delay);
+check('which counts as stalled', $delay >= QUEUE_STALL_SECONDS);
+db_run("UPDATE delivery_queue SET claimed_at = datetime('now', '-30 seconds')");
+$delay = queue_delay_seconds();
+check('a row claimed 30 seconds ago reports its claim age', $delay >= 29 && $delay <= 35, (string) $delay);
+
+test_group('Accepts to new followers are queued, not sent inline');
+db_run("DELETE FROM delivery_queue");
+eval(extract_source('public/inbox.php', 'function handle_follow', 'function handle_accept_activity'));
+$follower = [
+    'id'        => 'https://10.0.0.6/users/fan',
+    'inbox'     => 'https://10.0.0.6/users/fan/inbox',
+    'endpoints' => ['sharedInbox' => 'https://10.0.0.6/inbox'],
+];
+$follow = ['id' => 'https://10.0.0.6/follows/1', 'type' => 'Follow', 'actor' => $follower['id'], 'object' => actor_url('bot')];
+handle_follow($bot, $follower, $follow, json_encode($follow), $follower['id']);
+$queued = db_all("SELECT * FROM delivery_queue");
+check_same('one delivery queued', 1, count($queued));
+check_same('to the shared inbox', 'https://10.0.0.6/inbox', $queued[0]['inbox'] ?? null);
+check_same('it is the Accept', 'Accept', $queued[0]['activity_type'] ?? null);
+check('naming the Follow', str_contains($queued[0]['body'] ?? '', 'https://10.0.0.6/follows/1'));
+check('the follower is accepted', (bool) db_get("SELECT 1 FROM followers WHERE follower_uri = ? AND accepted = 1", [$follower['id']]));
+check_same('nothing was attempted yet', 'pending',
+    db_get("SELECT status FROM activities_log WHERE id = ?", [(int) $queued[0]['log_id']])['status'] ?? null);
 
 test_finish();

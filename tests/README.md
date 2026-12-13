@@ -22,10 +22,10 @@ default timezone stay isolated. Exit status is non-zero if anything fails.
 | --- | --- |
 | `test_http_signature.php` | Actor impersonation via an unbound signing key; unsigned bodies/targets; stale or missing `Date`; forged `activity.actor`; signed GETs (authorized fetch) that do not verify |
 | `test_parallel_requests.php` | Concurrent deliveries crossing results between inboxes, skipping the SSRF guard, or overrunning the run deadline (uses a local `php -S` server) |
-| `test_delivery_queue.php` | Queue rows lost, double-claimed, or retried without backoff when deliveries fail |
+| `test_delivery_queue.php` | Queue rows lost, double-claimed, or retried without backoff when deliveries fail; permanent failures (410 Gone) retried for a day; `/health` missing a stalled queue; Accepts sent once inline instead of queued with retries |
 | `test_url_guard.php` | SSRF to loopback, private, link-local, and cloud-metadata addresses; DNS rebinding; redirect escapes |
 | `test_log_summary_xss.php` | Stored XSS in the admin activity log from remote activity JSON |
-| `test_replay_protection.php` | Replay of captured signed activities; migration application |
+| `test_replay_protection.php` | Replay of captured signed activities; an activity that failed to process dropped as a replay when retried; migrations left half-applied, or skipping the rest of a file after an expected error |
 | `test_timestamps.php` | UTC/local drift that backdated federated `published` times |
 | `test_auth.php` | Admin login brute force; bot username enumeration via response timing |
 | `test_public_posts.php` | The public posts API leaking private/direct posts, skipping or repeating posts across pages, missing edits and deletes, or storing client addresses; outbox `min_id` paging skipping posts |

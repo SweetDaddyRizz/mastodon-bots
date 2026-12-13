@@ -52,35 +52,44 @@ $to  = (array)($activity['to']  ?? []);
 $cc  = (array)($activity['cc']  ?? []);
 $all = array_unique([...$to, ...$cc]);
 
-// Find all local accounts that should receive this activity
-$localAccounts = db_all("SELECT * FROM accounts", []);
+try {
+    // Find all local accounts that should receive this activity
+    $localAccounts = db_all("SELECT * FROM accounts", []);
 
-foreach ($localAccounts as $account) {
-    // Skip blocked senders
-    $blocked = db_get(
-        "SELECT id FROM blocks WHERE account_id = ? AND target_uri = ?",
-        [$account['id'], $actorUri]
-    );
-    if ($blocked) continue;
-
-    $followersUri = followers_url($account['username']);
-    $actorUriLocal = actor_url($account['username']);
-
-    // Dispatch if account is addressed (public, followers, or direct)
-    $relevant = in_array(AP_PUBLIC, $all, true)
-             || in_array($followersUri, $all, true)
-             || in_array($actorUriLocal, $all, true);
-
-    if (!$relevant) {
-        // Also dispatch if this account follows the sender
-        $isFollowing = db_get(
-            "SELECT id FROM following WHERE account_id = ? AND following_uri = ? AND accepted = 1",
+    foreach ($localAccounts as $account) {
+        // Skip blocked senders
+        $blocked = db_get(
+            "SELECT id FROM blocks WHERE account_id = ? AND target_uri = ?",
             [$account['id'], $actorUri]
         );
-        if (!$isFollowing) continue;
-    }
+        if ($blocked) continue;
 
-    dispatch_inbox_activity($account, $actor, $activity, $body, $actorUri);
+        $followersUri = followers_url($account['username']);
+        $actorUriLocal = actor_url($account['username']);
+
+        // Dispatch if account is addressed (public, followers, or direct)
+        $relevant = in_array(AP_PUBLIC, $all, true)
+                 || in_array($followersUri, $all, true)
+                 || in_array($actorUriLocal, $all, true);
+
+        if (!$relevant) {
+            // Also dispatch if this account follows the sender
+            $isFollowing = db_get(
+                "SELECT id FROM following WHERE account_id = ? AND following_uri = ? AND accepted = 1",
+                [$account['id'], $actorUri]
+            );
+            if (!$isFollowing) continue;
+        }
+
+        dispatch_inbox_activity($account, $actor, $activity, $body, $actorUri);
+    }
+} catch (Throwable $e) {
+    // Marked seen above, so without this the sender's retry would be dropped
+    // as a replay and the activity lost. The handlers are idempotent, so
+    // accounts already handled before the failure are safe to handle again.
+    activity_forget_seen((string)($activity['id'] ?? ''));
+    error_log('shared inbox: ' . ($activity['type'] ?? '?') . ' ' . ($activity['id'] ?? '') . ' failed: ' . $e->getMessage());
+    error_response(500, 'Processing failed; retry later');
 }
 
 http_response_code(202);
@@ -123,7 +132,7 @@ function shared_handle_follow(array $account, array $actor, array $activity, str
             [$account['id'], $actorUri]
         );
         $accept = build_accept_follow($account, $activity);
-        deliver_to_actor($accept, $account, $actorUri);
+        queue_to_actor($accept, $account, $actor);
     }
 }
 
@@ -266,7 +275,7 @@ function shared_handle_create(array $account, array $actor, array $activity, str
             $stampUrl = $post['activity_id'] . '/quotes/' . $stampUuid;
             // Send Accept{Create} with stamp URL so quoting server can set quoteAuthorization
             $accept = build_accept_quote_request($account, $activity, $stampUrl);
-            deliver_to_actor($accept, $account, $actorUri);
+            queue_to_actor($accept, $account, $actor);
         }
     }
 
@@ -339,5 +348,5 @@ function shared_handle_quote_request(array $account, array $actor, array $activi
     $stampUrl = $post['activity_id'] . '/quotes/' . $stampUuid;
 
     $accept = build_accept_quote_request($account, $activity, $stampUrl);
-    deliver_to_actor($accept, $account, $actorUri);
+    queue_to_actor($accept, $account, $actor);
 }

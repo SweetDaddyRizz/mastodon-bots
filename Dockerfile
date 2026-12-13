@@ -97,8 +97,9 @@ ENV DOMAIN_NAME="" \
     PHP_UPLOAD_MAX_FILESIZE="40M" \
     QUEUE_INTERVAL="5"
 
+# /health fails when the database is unavailable or deliveries have stalled.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD wget -qO- http://127.0.0.1/.well-known/nodeinfo >/dev/null 2>&1 || exit 1
+    CMD wget -qO- http://127.0.0.1/health >/dev/null 2>&1 || exit 1
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 CMD ["httpd", "-D", "FOREGROUND"]

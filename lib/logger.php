@@ -57,6 +57,21 @@ function activity_seen_before(string $activityId): bool {
     return $isReplay;
 }
 
+/**
+ * Undo activity_seen_before() for an activity that failed to process, so the
+ * sender's retry is handled instead of being dropped as a replay.
+ */
+function activity_forget_seen(string $activityId): void {
+    if ($activityId === '') return;
+
+    try {
+        db_run("DELETE FROM seen_activities WHERE activity_id = ?", [$activityId]);
+    } catch (PDOException) {
+        // The database is what failed; the retry will be dropped as a replay,
+        // which is no worse than before this was recorded.
+    }
+}
+
 function update_log_status(int $logId, string $status, string $error = ''): void {
     db_run(
         "UPDATE activities_log

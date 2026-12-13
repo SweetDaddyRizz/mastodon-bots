@@ -90,6 +90,8 @@ if (!isset($_GET['_route']) && php_sapi_name() === 'cli-server') {
         $_GET['_route'] = 'sitemap';
     } elseif ($uri === '/cron/queue') {
         $_GET['_route'] = 'cron_queue';
+    } elseif ($uri === '/health') {
+        $_GET['_route'] = 'health';
     } elseif ($uri === '/') {
         $_GET['_route'] = 'home';
     }
@@ -118,6 +120,7 @@ $routes = [
     'home'               => 'public/home.php',
     'sitemap'            => 'public/sitemap.php',
     'cron_queue'         => 'public/cron.php',
+    'health'             => 'public/health.php',
 ];
 
 $file = $routes[$route] ?? null;
