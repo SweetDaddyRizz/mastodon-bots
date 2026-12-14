@@ -501,13 +501,31 @@ a:has(.profile-avatar):hover .profile-avatar {
     align-items: baseline;
     flex-wrap: wrap
 }
+/* Name and handle are one link to the profile (plain text on the profile). */
+.post-byline {
+    display: inline-flex;
+    gap: 0.5rem;
+    align-items: baseline;
+    flex-wrap: wrap;
+    min-width: 0
+}
+a.post-byline:hover {
+    text-decoration: none
+}
 .post-author {
     font-weight: 600;
     color: var(--text)
 }
+a.post-byline:hover .post-author {
+    text-decoration: underline
+}
 .post-handle {
     color: var(--text-muted);
     font-size: .85rem
+}
+/* posts.js opens the post from anywhere on the card that isn't a link. */
+.post-card[data-post-url] {
+    cursor: pointer
 }
 .post-time {
     margin-left: auto;
@@ -593,9 +611,6 @@ a:has(.profile-avatar):hover .profile-avatar {
     font-size: .8rem;
     color: var(--text-muted);
     margin-top: 0.5rem
-}
-.post-replies-link {
-    color: inherit
 }
 .pager {
     text-align: center;

@@ -108,6 +108,12 @@ check('CW text marked with the post language', str_contains($cwCard, '<span lang
 check('post avatar is decorative', !str_contains($profile, 'alt="Decoder Bot"') && str_contains($profile, 'class="post-avatar"'));
 check('times are machine-readable', str_contains($profile, '<time datetime="2026-12-09T00:30:00Z">'));
 
+test_group('post card links');
+check('profile posts do not link the author to the same page', str_contains($profile, '<span class="post-byline">')
+    && !str_contains($profile, '<a href="https://bot.example/@decoder" class="post-byline">'));
+check('the card opens the post', (bool) preg_match('#<article [^>]*data-post-url="https://bot\.example/@decoder/[^"]+"#', $profile));
+check('reply counts are not a separate link', !str_contains($profile, 'post-replies-link'));
+
 test_group('homepage');
 $home = render_page($dir, 'public/home.php', [], '/');
 check('replies left out of recent posts', !str_contains($home, 'post 26'));
@@ -127,6 +133,6 @@ check('homepage count matches the profile', str_contains($home, '28 posts'));
 test_group('an empty display name falls back to the username');
 db_run("UPDATE accounts SET display_name = '' WHERE id = ?", [$botId]);
 $unnamed = render_page($dir, 'public/actor.php', ['_route' => 'profile', 'username' => 'decoder'], '/@decoder');
-check('post author link is not blank', (bool) preg_match('#class="post-author">\s*decoder\s*</a>#', $unnamed));
+check('post author name is not blank', (bool) preg_match('#class="post-author">\s*decoder\s*</span>#', $unnamed));
 
 test_finish();

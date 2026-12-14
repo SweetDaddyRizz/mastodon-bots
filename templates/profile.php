@@ -132,6 +132,7 @@ require BASE_PATH . '/templates/layout.php';
 <?php if (empty($posts)): ?>
 <div class="card empty-state">No posts yet.</div>
 <?php else: ?>
+  <?php $linkAuthor = false; ?>
   <?php foreach ($posts as $post):
     $post['username']     = $account['username'];
     $post['display_name'] = $account['display_name'];

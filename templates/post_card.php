@@ -5,6 +5,10 @@
 $_statusId  = basename($post['activity_id'] ?? '');
 $_postUrl   = profile_url($post['username'] ?? '') . '/' . rawurlencode($_statusId);
 $_isDetail  = isset($isDetailPage) && $isDetailPage;
+// The profile page leaves the author unlinked: it would only link to itself.
+$_linkAuthor = !isset($linkAuthor) || $linkAuthor;
+$_byline    = '<span class="post-author">' . h(($post['display_name'] ?? '') ?: ($post['username'] ?? '')) . '</span>'
+            . ' <span class="post-handle">@' . h($post['username'] ?? '') . '@' . h(get_domain()) . '</span>';
 $_depth     = min((int)($post['thread_depth'] ?? 0), 4);
 // In a thread the parent sits right above, so the "Reply to" line is noise.
 $_parent    = null;
@@ -18,16 +22,26 @@ $avatar = !empty($post['avatar_path'])
     ? base_url() . '/uploads/avatars/' . $post['avatar_path']
     : 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="%231877f2"/><text x="50%" y="52%" font-size="20" font-family="system-ui,sans-serif" text-anchor="middle" dominant-baseline="middle" fill="white">' . strtoupper(substr($post['username'] ?? 'B', 0, 1)) . '</text></svg>';
 ?>
+<?php // One rule for the links: the author goes to the profile, the rest of the
+      // card opens the post (posts.js; the time is the link without script). ?>
 <article class="card post-card<?= $_isDetail ? ' post-card--focus' : '' ?><?= $_depth ? ' post-card--reply' : '' ?>"
-         id="post-<?= h((string)$post['id']) ?>"<?= $_depth ? ' style="--thread-depth: ' . $_depth . '"' : '' ?>>
+         id="post-<?= h((string)$post['id']) ?>"<?= $_depth ? ' style="--thread-depth: ' . $_depth . '"' : '' ?><?= $_isDetail ? '' : ' data-post-url="' . h($_postUrl) . '"' ?>>
   <div class="post-body">
+    <?php if ($_linkAuthor): ?>
+    <?php // The name link right beside it already says where this goes. ?>
+    <a href="<?= h(profile_url($post['username'] ?? '')) ?>" tabindex="-1" aria-hidden="true">
+      <img src="<?= h($avatar) ?>" alt="" class="post-avatar">
+    </a>
+    <?php else: ?>
     <img src="<?= h($avatar) ?>" alt="" class="post-avatar">
+    <?php endif; ?>
     <div class="post-content">
       <div class="post-meta">
-        <a href="<?= h(profile_url($post['username'] ?? '')) ?>" class="post-author">
-          <?= h(($post['display_name'] ?? '') ?: ($post['username'] ?? '')) ?>
-        </a>
-        <span class="post-handle">@<?= h($post['username'] ?? '') ?>@<?= h(get_domain()) ?></span>
+        <?php if ($_linkAuthor): ?>
+        <a href="<?= h(profile_url($post['username'] ?? '')) ?>" class="post-byline"><?= $_byline ?></a>
+        <?php else: ?>
+        <span class="post-byline"><?= $_byline ?></span>
+        <?php endif; ?>
         <?php // The opened post shows its full date below the text instead. ?>
         <?php if (!$_isDetail): ?>
         <a href="<?= h($_postUrl) ?>" class="post-time">
@@ -127,13 +141,7 @@ $avatar = !empty($post['avatar_path'])
               $_stat  = '<span class="post-stat-icon post-stat-icon--' . $_icon . '" aria-hidden="true"></span> ' . $_n
                       . '<span class="' . ($_isDetail ? 'post-stat-word' : 'visually-hidden') . '"> ' . h($_n === 1 ? $_one : $_many) . '</span>';
           ?>
-          <li class="post-stat" title="<?= h($_label) ?>">
-            <?php if ($_key === 'replies_count' && !$_isDetail): ?>
-            <a href="<?= h($_postUrl) ?>" class="post-replies-link"><?= $_stat ?></a>
-            <?php else: ?>
-            <?= $_stat ?>
-            <?php endif; ?>
-          </li>
+          <li class="post-stat" title="<?= h($_label) ?>"><?= $_stat ?></li>
           <?php endforeach; ?>
         </ul>
       </div>
