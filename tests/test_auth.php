@@ -27,7 +27,7 @@ function attempt_login(string $password): bool {
 }
 
 test_group('account password verification');
-$hash    = password_hash('correct-horse', PASSWORD_BCRYPT);
+$hash    = hash_password('correct-horse');
 $account = ['id' => 1, 'password_hash' => $hash];
 
 check('correct password accepted', verify_account_password($account, 'correct-horse') === true);
@@ -54,9 +54,24 @@ check(
     sprintf('known %.1fms vs unknown %.1fms (ratio %.2f)', $known, $unknown, $ratio)
 );
 check('decoy verification is not trivially fast', $unknown > 1.0, sprintf('%.2fms', $unknown));
+check_same('decoy costs the same as stored passwords', password_get_info($hash)['options']['cost'],
+    password_get_info('$2y$12$ucg57bprcP29O1qqAvXarOvvoCFFdmXpWJ2xmg6Vfmj.aRYiCcfj2')['options']['cost']);
+
+test_group('older, cheaper hashes are upgraded');
+// PHP before 8.4 hashed at cost 10 by default; those hashes made the decoy
+// four times slower than a real account.
+db_run("INSERT INTO accounts (username, public_key, private_key, password_hash) VALUES ('legacy', 'pub', 'priv', ?)",
+    [password_hash('old-secret', PASSWORD_BCRYPT, ['cost' => 10])]);
+$legacy = get_account_by_username('legacy');
+check('wrong password rejected', verify_account_password($legacy, 'wrong') === false);
+check_same('wrong password leaves the hash alone', $legacy['password_hash'], get_account_by_username('legacy')['password_hash']);
+check('right password accepted', verify_account_password($legacy, 'old-secret') === true);
+$upgraded = get_account_by_username('legacy')['password_hash'];
+check_same('re-hashed at the pinned cost', PASSWORD_COST, password_get_info($upgraded)['options']['cost']);
+check('new hash still matches', verify_account_password(get_account_by_username('legacy'), 'old-secret') === true);
 
 test_group('admin login throttling');
-db_set_setting('admin_password_hash', password_hash('admin-password', PASSWORD_BCRYPT));
+db_set_setting('admin_password_hash', hash_password('admin-password'));
 $_SERVER['REMOTE_ADDR'] = '203.0.113.9';
 
 check('not locked out initially', admin_login_lockout_remaining() === 0);

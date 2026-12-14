@@ -211,23 +211,44 @@ function csrf_verify(): void {
 }
 
 /**
+ * bcrypt cost for every stored password. Pinned rather than left to PHP's
+ * default (10 before PHP 8.4, 12 since), because the decoy hash in
+ * verify_account_password() only hides missing accounts if real hashes cost
+ * the same.
+ */
+const PASSWORD_COST = 12;
+
+function hash_password(string $password): string {
+    return password_hash($password, PASSWORD_BCRYPT, ['cost' => PASSWORD_COST]);
+}
+
+/**
  * Verify a password against an account row that may not exist.
  *
  * A missing account still costs a full bcrypt verification against a decoy
  * hash, so response timing does not reveal whether the username is valid.
+ * A correct password stored at another cost is re-hashed at PASSWORD_COST.
  */
 function verify_account_password(?array $account, string $password): bool {
-    // Decoy hash — a real bcrypt digest of a random string, so verification
-    // against it takes the same time as a genuine check.
+    // Decoy hash — a real bcrypt digest of a random string at PASSWORD_COST,
+    // so verification against it takes the same time as a genuine check.
     $decoy = '$2y$12$ucg57bprcP29O1qqAvXarOvvoCFFdmXpWJ2xmg6Vfmj.aRYiCcfj2';
 
     $hash = (is_array($account) && !empty($account['password_hash']))
         ? (string) $account['password_hash']
         : $decoy;
 
-    $ok = password_verify($password, $hash);
+    // Always verify, decoy included: skipping it is the timing leak.
+    $verified = password_verify($password, $hash);
+    $ok = $account !== null && $verified;
 
-    return $account !== null && $ok;
+    if ($ok && isset($account['id'])
+        && password_needs_rehash($hash, PASSWORD_BCRYPT, ['cost' => PASSWORD_COST])) {
+        db_run("UPDATE accounts SET password_hash = ? WHERE id = ?",
+            [hash_password($password), (int) $account['id']]);
+    }
+
+    return $ok;
 }
 
 function redirect(string $url): never {

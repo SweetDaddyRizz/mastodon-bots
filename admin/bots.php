@@ -36,7 +36,7 @@ if ($botAction === 'create' && is_post()) {
                 $bio,
                 $keys['public'],
                 $keys['private'],
-                password_hash($password, PASSWORD_BCRYPT),
+                hash_password($password),
             ]
         );
 
@@ -91,7 +91,7 @@ if ($botAction === 'edit' && $botId && is_post()) {
 
     $pwHash = $bot['password_hash'];
     if (!empty($password)) {
-        $pwHash = password_hash($password, PASSWORD_BCRYPT);
+        $pwHash = hash_password($password);
     }
 
     // Handle avatar upload

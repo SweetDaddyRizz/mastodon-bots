@@ -72,7 +72,7 @@ if (is_post() && ($_POST['action'] ?? '') === 'prune_dead') {
         db_set_setting('queue_max_workers', (string)$queueWorkers);
         sync_relays($relayLines);
         if (!empty($newPw)) {
-            db_set_setting('admin_password_hash', password_hash($newPw, PASSWORD_BCRYPT));
+            db_set_setting('admin_password_hash', hash_password($newPw));
         }
         $success = 'Settings saved.';
     }

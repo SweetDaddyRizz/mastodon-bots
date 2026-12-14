@@ -29,7 +29,7 @@ if (admin_needs_setup()) {
         if (empty($domain))       $errors[] = 'Domain is required.';
 
         if (!$errors) {
-            db_set_setting('admin_password_hash', password_hash($pw1, PASSWORD_BCRYPT));
+            db_set_setting('admin_password_hash', hash_password($pw1));
             db_set_setting('domain', $domain);
             header('Location: ' . admin_url('login'));
             exit;
