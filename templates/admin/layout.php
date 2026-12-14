@@ -9,8 +9,8 @@
 <link rel="icon" type="image/png" sizes="32x32" href="<?= h(site_url('public/favicon/favicon-32x32.png')) ?>">
 <link rel="icon" type="image/png" sizes="16x16" href="<?= h(site_url('public/favicon/favicon-16x16.png')) ?>">
 <link rel="manifest" href="<?= h(site_url('public/favicon/site.webmanifest')) ?>">
-<link rel="stylesheet" href="<?= h(site_url('public/css/admin.css')) ?>">
-<script src="<?= h(site_url('public/js/admin.js')) ?>" defer></script>
+<link rel="stylesheet" href="<?= h(asset_url('public/css/admin.css')) ?>">
+<script src="<?= h(asset_url('public/js/admin.js')) ?>" defer></script>
 </head>
 <body>
 <div class="layout">

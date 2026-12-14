@@ -42,8 +42,15 @@ $avatar = !empty($post['avatar_path'])
         <?php else: ?>
         <span class="post-byline"><?= $_byline ?></span>
         <?php endif; ?>
-        <?php // The opened post shows its full date below the text instead. ?>
-        <?php if (!$_isDetail): ?>
+        <?php // The opened post shows its full date, unlinked: it is this page. ?>
+        <?php if ($_isDetail): ?>
+        <span class="post-time">
+          <time datetime="<?= h(ap_timestamp($post['published_at'] ?? null)) ?>"><?= h(format_datetime($post['published_at'] ?? null, 'F j, Y, g:i A')) ?></time>
+          <?php if (!empty($post['updated_at'])): ?>
+          · Edited <time datetime="<?= h(ap_timestamp($post['updated_at'])) ?>"><?= h(format_datetime($post['updated_at'], 'M j, Y, g:i A')) ?></time>
+          <?php endif; ?>
+        </span>
+        <?php else: ?>
         <a href="<?= h($_postUrl) ?>" class="post-time">
           <time datetime="<?= h(ap_timestamp($post['published_at'] ?? null)) ?>"><?= h(format_datetime($post['published_at'] ?? null, 'M j, Y g:i A')) ?></time>
         </a>
@@ -108,15 +115,6 @@ $avatar = !empty($post['avatar_path'])
 
       <?php if ($_hasCw): ?>
       </details>
-      <?php endif; ?>
-
-      <?php if ($_isDetail): ?>
-      <p class="post-detail-time">
-        <time datetime="<?= h(ap_timestamp($post['published_at'] ?? null)) ?>"><?= h(format_datetime($post['published_at'] ?? null, 'F j, Y, g:i A')) ?></time>
-        <?php if (!empty($post['updated_at'])): ?>
-        · Edited <time datetime="<?= h(ap_timestamp($post['updated_at'])) ?>"><?= h(format_datetime($post['updated_at'], 'M j, Y, g:i A')) ?></time>
-        <?php endif; ?>
-      </p>
       <?php endif; ?>
 
       <div class="post-footer">

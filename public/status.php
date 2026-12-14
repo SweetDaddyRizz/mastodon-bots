@@ -101,7 +101,7 @@ $headTags .= social_meta_tags([
     'username'       => $account['username'],
 ]);
 // Scrolls to this post when earlier posts in the thread sit above it.
-$headTags .= '<script src="' . h(site_url('public/js/status.js')) . '" defer></script>' . "\n";
+$headTags .= '<script src="' . h(asset_url('public/js/status.js')) . '" defer></script>' . "\n";
 
 require BASE_PATH . '/templates/layout.php';
 
@@ -109,7 +109,7 @@ echo '<div class="status-page">';
 echo '<div class="back-nav"><a href="' . h(profile_url($username)) . '" class="btn btn-secondary btn-sm">← Back to profile</a></div>';
 
 // A jump point for screen reader heading navigation, past the site header and
-// back button. The page's only heading, so it is the h1.
+// back button. The page has no other h1; replies get their own heading below.
 echo '<h1 class="visually-hidden">Thread</h1>';
 echo '<div class="thread">';
 $_detailPost = $post;
@@ -124,6 +124,16 @@ $parentShown  = !empty($_ancestors);
 require BASE_PATH . '/templates/post_card.php';
 $isDetailPage = false;
 $parentShown  = true;
+echo '<h3 class="thread-replies-heading">Replies</h3>';
+if (!$_descendants) {
+    // The count includes replies from other servers, which aren't stored
+    // here, so "No replies yet" would contradict it.
+    echo '<div class="card empty-state">'
+        . ((int)($_detailPost['replies_count'] ?? 0) > 0
+            ? 'Replies from other servers aren’t shown here.'
+            : 'No replies yet.')
+        . '</div>';
+}
 foreach ($_descendants as $post) {
     require BASE_PATH . '/templates/post_card.php';
 }

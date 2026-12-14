@@ -113,11 +113,21 @@ check('profile posts do not link the author to the same page', str_contains($pro
     && !str_contains($profile, '<a href="https://bot.example/@decoder" class="post-byline">'));
 check('the card opens the post', (bool) preg_match('#<article [^>]*data-post-url="https://bot\.example/@decoder/[^"]+"#', $profile));
 check('reply counts are not a separate link', !str_contains($profile, 'post-replies-link'));
+// Scripts are cached for a week; the version makes browsers fetch a new copy.
+check('the card script is loaded, versioned', (bool) preg_match('#/public/js/posts\.js\?v=\d+"#', $profile));
+check('so is the stylesheet', (bool) preg_match('#/public/css/app\.css\?v=\d+"#', $profile));
 
 test_group('post page');
 $status = render_page($dir, 'public/status.php', ['_route' => 'status', 'username' => 'decoder', 'status_id' => '26'], '/@decoder/26');
 check('a Thread heading leads straight to the posts', str_contains($status, '<h1 class="visually-hidden">Thread</h1><div class="thread">'));
-check('it is the only heading', preg_match_all('#<h[1-6][ >]#', $status) === 1);
+check('a post without replies still has the Replies heading', str_contains($status,
+    '<h3 class="thread-replies-heading">Replies</h3><div class="card empty-state">No replies yet.</div>'));
+// Post 25 has a reply from another server only: its count says 1.
+db_run("INSERT INTO replies (post_id, object_id, actor_uri) VALUES (?, 'https://remote.example/r/1', 'https://remote.example/u/a')",
+    [(int) db_get("SELECT id FROM posts WHERE activity_id LIKE '%/statuses/25'")['id']]);
+$remoteOnly = render_page($dir, 'public/status.php', ['_route' => 'status', 'username' => 'decoder', 'status_id' => '25'], '/@decoder/25');
+check('remote-only replies are not called "no replies"', str_contains($remoteOnly, 'Replies from other servers aren’t shown here.')
+    && !str_contains($remoteOnly, 'No replies yet.'));
 check('the parent post comes before the reply', array_slice(post_numbers($status), 0, 2) === [1, 26]);
 
 test_group('homepage');

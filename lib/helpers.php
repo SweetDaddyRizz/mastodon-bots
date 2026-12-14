@@ -274,6 +274,16 @@ function is_local(): bool {
     return in_array($host, ['localhost', '127.0.0.1', '::1'], true);
 }
 
+/**
+ * URL of a file under public/, versioned by its modification time. Scripts
+ * and styles are cached for a week, so without it browsers keep running the
+ * old copy after an update.
+ */
+function asset_url(string $path): string {
+    $mtime = @filemtime(dirname(__DIR__) . '/' . ltrim($path, '/'));
+    return site_url($path) . ($mtime ? '?v=' . $mtime : '');
+}
+
 function site_url(string $path = ''): string {
     if (is_local()) {
         // dirname() answers '\' for a root-level script on Windows.

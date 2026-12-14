@@ -107,6 +107,13 @@ check('no redundant "Reply to" in the thread', !str_contains($page, 'Reply to'))
 test_group('the opened post');
 check('no heading repeating the post', substr_count($page, '<h1') === 1
     && str_contains($page, '<h1 class="visually-hidden">Thread</h1>'));
+check('a Replies heading separates it from its replies',
+    $pos('<p>first reply</p>') < $pos('<h3 class="thread-replies-heading">Replies</h3>')
+    && $pos('<h3 class="thread-replies-heading">Replies</h3>') < $pos('<p>nested reply</p>'));
+// Screen readers read in source order, so the date belongs with the name.
+$focus = substr($page, (int) strpos($page, 'post-card--focus'));
+check('its date comes before its text', strpos($focus, '<time') !== false
+    && strpos($focus, '<time') < strpos($focus, '<p>first reply</p>'));
 check('only the opened post is marked as such', substr_count($page, 'post-card--focus') === 1);
 check('its counts are spelled out', str_contains($page, '<span class="post-stat-word"> replies</span>'));
 check('the others keep them for screen readers', str_contains($page, '<span class="visually-hidden"> replies</span>'));

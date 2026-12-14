@@ -677,10 +677,13 @@ a.post-byline:hover .post-author {
 .post-card--focus .post-content-body {
     font-size: 1.125rem
 }
-.post-detail-time {
-    margin-top: 0.75rem;
-    font-size: .85rem;
-    color: var(--text-muted)
+.post-card--focus .post-time {
+    font-size: .85rem
+}
+/* Separates the opened post from the replies below it. */
+.thread-replies-heading {
+    font-size: 1rem;
+    margin: 1rem 0 0.5rem
 }
 .post-card--focus .post-footer {
     margin-top: 0.5rem;

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="light dark">
 <title>Setup — ActivityPub Bot Server</title>
-<link rel="stylesheet" href="<?= h(site_url('public/css/auth.css')) ?>">
+<link rel="stylesheet" href="<?= h(asset_url('public/css/auth.css')) ?>">
 </head>
 <body>
 <div class="card card--wide">
