@@ -108,6 +108,9 @@ require BASE_PATH . '/templates/layout.php';
 echo '<div class="status-page">';
 echo '<div class="back-nav"><a href="' . h(profile_url($username)) . '" class="btn btn-secondary btn-sm">← Back to profile</a></div>';
 
+// A jump point for screen reader heading navigation, past the site header and
+// back button. The page's only heading, so it is the h1.
+echo '<h1 class="visually-hidden">Thread</h1>';
 echo '<div class="thread">';
 $_detailPost = $post;
 $isDetailPage = false;

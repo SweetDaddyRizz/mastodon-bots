@@ -105,7 +105,8 @@ check('nested reply indented', str_contains($page, '--thread-depth: 1'));
 check('no redundant "Reply to" in the thread', !str_contains($page, 'Reply to'));
 
 test_group('the opened post');
-check('no heading repeating the post', !str_contains($page, '<h1'));
+check('no heading repeating the post', substr_count($page, '<h1') === 1
+    && str_contains($page, '<h1 class="visually-hidden">Thread</h1>'));
 check('only the opened post is marked as such', substr_count($page, 'post-card--focus') === 1);
 check('its counts are spelled out', str_contains($page, '<span class="post-stat-word"> replies</span>'));
 check('the others keep them for screen readers', str_contains($page, '<span class="visually-hidden"> replies</span>'));

@@ -114,6 +114,12 @@ check('profile posts do not link the author to the same page', str_contains($pro
 check('the card opens the post', (bool) preg_match('#<article [^>]*data-post-url="https://bot\.example/@decoder/[^"]+"#', $profile));
 check('reply counts are not a separate link', !str_contains($profile, 'post-replies-link'));
 
+test_group('post page');
+$status = render_page($dir, 'public/status.php', ['_route' => 'status', 'username' => 'decoder', 'status_id' => '26'], '/@decoder/26');
+check('a Thread heading leads straight to the posts', str_contains($status, '<h1 class="visually-hidden">Thread</h1><div class="thread">'));
+check('it is the only heading', preg_match_all('#<h[1-6][ >]#', $status) === 1);
+check('the parent post comes before the reply', array_slice(post_numbers($status), 0, 2) === [1, 26]);
+
 test_group('homepage');
 $home = render_page($dir, 'public/home.php', [], '/');
 check('replies left out of recent posts', !str_contains($home, 'post 26'));
