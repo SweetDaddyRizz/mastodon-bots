@@ -106,6 +106,7 @@ function dispatch_inbox_activity(array $account, array $actor, array $activity, 
         'Like'     => shared_handle_like($account, $actor, $activity, $body, $actorUri),
         'Announce' => shared_handle_announce($account, $actor, $activity, $body, $actorUri),
         'Create'   => shared_handle_create($account, $actor, $activity, $body, $actorUri),
+        'Update'   => is_array($activity['object'] ?? null) ? update_reply($actorUri, $activity['object'], $actor) : null,
         'Delete'   => shared_handle_delete($account, $actor, $activity, $body, $actorUri),
         'Block'        => shared_handle_block($account, $actor, $activity, $body, $actorUri),
         'Move'         => shared_handle_move($account, $actor, $activity, $body, $actorUri),
@@ -247,7 +248,7 @@ function shared_handle_create(array $account, array $actor, array $activity, str
     if (!$post) return;
 
     if (!empty($inReplyTo)) {
-        record_reply((int)$post['id'], $actorUri, $obj);
+        record_reply((int)$post['id'], $actorUri, $obj, $actor);
     }
 
     if (!empty($quoteUrl) && $quoteUrl === $refId) {

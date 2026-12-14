@@ -54,6 +54,20 @@ foreach ([&$_ancestors, &$_descendants] as &$_list) {
 }
 unset($_list);
 
+// Replies in date order: each local reply with the replies below it, and the
+// replies from other servers between them.
+$_replyGroups = [];
+foreach ($_descendants as $_p) {
+    if ((int)$_p['thread_depth'] === 1) {
+        $_replyGroups[] = ['when' => db_time_unix($_p['published_at']), 'posts' => []];
+    }
+    $_replyGroups[count($_replyGroups) - 1]['posts'][] = $_p;
+}
+foreach (load_remote_replies((int)$post['id']) as $_r) {
+    $_replyGroups[] = ['when' => db_time_unix($_r['published_at'] ?? $_r['created_at']), 'remote' => $_r];
+}
+usort($_replyGroups, static fn($a, $b) => $a['when'] <=> $b['when']);
+
 // Behind a content warning the title, description and link preview show the
 // warning, never the post.
 $_sensitive = !empty($post['content_warning']);
@@ -108,8 +122,8 @@ require BASE_PATH . '/templates/layout.php';
 echo '<div class="status-page">';
 echo '<div class="back-nav"><a href="' . h(profile_url($username)) . '" class="btn btn-secondary btn-sm">← Back to profile</a></div>';
 
-// A jump point for screen reader heading navigation, past the site header and
-// back button. The page has no other h1; replies get their own heading below.
+// Headings for screen reader navigation: Thread (hidden) jumps past the site
+// header and back button, then Post and Replies split the thread.
 echo '<h1 class="visually-hidden">Thread</h1>';
 echo '<div class="thread">';
 $_detailPost = $post;
@@ -121,21 +135,23 @@ foreach ($_ancestors as $_i => $post) {
 $post = $_detailPost;
 $isDetailPage = true;
 $parentShown  = !empty($_ancestors);
+echo '<h2 class="thread-heading">Post</h2>';
 require BASE_PATH . '/templates/post_card.php';
 $isDetailPage = false;
 $parentShown  = true;
-echo '<h3 class="thread-replies-heading">Replies</h3>';
-if (!$_descendants) {
-    // The count includes replies from other servers, which aren't stored
-    // here, so "No replies yet" would contradict it.
-    echo '<div class="card empty-state">'
-        . ((int)($_detailPost['replies_count'] ?? 0) > 0
-            ? 'Replies from other servers aren’t shown here.'
-            : 'No replies yet.')
-        . '</div>';
+echo '<h3 class="thread-heading">Replies</h3>';
+if (!$_replyGroups) {
+    echo '<div class="card empty-state">No replies yet.</div>';
 }
-foreach ($_descendants as $post) {
-    require BASE_PATH . '/templates/post_card.php';
+foreach ($_replyGroups as $_group) {
+    if (isset($_group['remote'])) {
+        $reply = $_group['remote'];
+        require BASE_PATH . '/templates/remote_reply_card.php';
+        continue;
+    }
+    foreach ($_group['posts'] as $post) {
+        require BASE_PATH . '/templates/post_card.php';
+    }
 }
 echo '</div>';
 echo '</div>';

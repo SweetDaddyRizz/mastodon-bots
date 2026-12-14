@@ -247,7 +247,7 @@ function handle_create(array $account, array $actor, array $activity, string $bo
     if (!$post) return;
 
     if (!empty($inReplyTo)) {
-        record_reply((int)$post['id'], $actorUri, $obj);
+        record_reply((int)$post['id'], $actorUri, $obj, $actor);
     }
 
     if (!empty($quoteUrl) && $quoteUrl === $refId) {
@@ -299,8 +299,12 @@ function handle_create(array $account, array $actor, array $activity, string $bo
     }
 }
 
-function handle_update_activity(array $_account, array $_actor, array $_activity): void {
-    // Remote post updates are not stored locally — nothing to log
+function handle_update_activity(array $_account, array $actor, array $activity): void {
+    // Only replies we show keep remote text, so only they need edits applied.
+    $obj = $activity['object'] ?? null;
+    if (is_array($obj) && is_string($actor['id'] ?? null)) {
+        update_reply($actor['id'], $obj, $actor);
+    }
 }
 
 function handle_delete_activity(array $account, array $actor, array $activity, string $body, string $actorUri): void {

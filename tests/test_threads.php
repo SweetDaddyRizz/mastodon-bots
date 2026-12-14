@@ -108,8 +108,10 @@ test_group('the opened post');
 check('no heading repeating the post', substr_count($page, '<h1') === 1
     && str_contains($page, '<h1 class="visually-hidden">Thread</h1>'));
 check('a Replies heading separates it from its replies',
-    $pos('<p>first reply</p>') < $pos('<h3 class="thread-replies-heading">Replies</h3>')
-    && $pos('<h3 class="thread-replies-heading">Replies</h3>') < $pos('<p>nested reply</p>'));
+    $pos('<p>first reply</p>') < $pos('<h3 class="thread-heading">Replies</h3>')
+    && $pos('<h3 class="thread-heading">Replies</h3>') < $pos('<p>nested reply</p>'));
+check('a Post heading separates it from the posts above', $pos('<p>root post</p>') < $pos('<h2 class="thread-heading">Post</h2>')
+    && $pos('<h2 class="thread-heading">Post</h2>') < $pos('<p>first reply</p>'));
 // Screen readers read in source order, so the date belongs with the name.
 $focus = substr($page, (int) strpos($page, 'post-card--focus'));
 check('its date comes before its text', strpos($focus, '<time') !== false

@@ -27,14 +27,10 @@ $avatar = !empty($post['avatar_path'])
 <article class="card post-card<?= $_isDetail ? ' post-card--focus' : '' ?><?= $_depth ? ' post-card--reply' : '' ?>"
          id="post-<?= h((string)$post['id']) ?>"<?= $_depth ? ' style="--thread-depth: ' . $_depth . '"' : '' ?><?= $_isDetail ? '' : ' data-post-url="' . h($_postUrl) . '"' ?>>
   <div class="post-body">
-    <?php if ($_linkAuthor): ?>
-    <?php // The name link right beside it already says where this goes. ?>
-    <a href="<?= h(profile_url($post['username'] ?? '')) ?>" tabindex="-1" aria-hidden="true">
-      <img src="<?= h($avatar) ?>" alt="" class="post-avatar">
-    </a>
-    <?php else: ?>
-    <img src="<?= h($avatar) ?>" alt="" class="post-avatar">
-    <?php endif; ?>
+    <?php // Hidden itself: Safari reads the letter inside an SVG image despite
+          // alt="". Not a link: VoiceOver reaches even hidden links. posts.js
+          // sends a click on it to the name link beside it. ?>
+    <img src="<?= h($avatar) ?>" alt="" aria-hidden="true" class="post-avatar">
     <div class="post-content">
       <div class="post-meta">
         <?php if ($_linkAuthor): ?>

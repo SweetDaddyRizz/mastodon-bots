@@ -31,7 +31,7 @@ default timezone stay isolated. Exit status is non-zero if anything fails.
 | `test_public_posts.php` | The public posts API leaking private/direct posts, skipping or repeating posts across pages, missing edits and deletes, or storing client addresses; outbox `min_id` paging skipping posts |
 | `test_replies.php` | Replies never reaching the author (or their edits and deletion); reply targets stored as typed; a remote document redirecting delivery to a third party; replies widening visibility |
 | `test_threads.php` | Replies listed as separate posts on the profile instead of in their thread; threads exposing followers-only posts; reply loops |
-| `test_web_pages.php` | Media showing past a content warning; post counts revealing private posts; posts unreachable past the first page; replies on the homepage; missing `lang`, `<time>` and decorative-image markup |
+| `test_web_pages.php` | Remote reply markup reaching the page, forged or hijacked remote replies, replies out of date order; media showing past a content warning; post counts revealing private posts; posts unreachable past the first page; replies on the homepage; missing `lang`, `<time>` and decorative-image markup |
 | `test_actor_bio.php` | Bios showing doubled line breaks on other servers (raw `\r\n` left after `<br>`); bio links and tags not clickable |
 | `test_note_language.php` | Post language not reaching other servers (missing `contentMap`/`summaryMap`) |
 | `test_admin_pages.php` | Admin forms nested in forms (Clear Draft publishing the post); inline event handlers the CSP blocks (destructive actions losing their confirmation); labels tied to no control; mangled actor names in the log; an empty or failed publish losing the draft or deleting staged media |

@@ -82,6 +82,15 @@ No shell access? Point a web cron service at the **Web cron URL** shown in admin
 
 Runs may overlap — up to **Parallel delivery workers** (Settings, default 3) at a time, each taking the oldest queued deliveries first, so the queue stays FIFO and a slow batch never delays the next minute. Without the cron entry nothing reaches followers. Failed deliveries retry with backoff (1m, 5m, 30m, 2h, 6h) and are given up on after 24h — they stay replayable from the admin Logs page. Answers that can never succeed (4xx other than 401, 403, 408 and 429, e.g. 410 Gone) are not retried. Accepts and Rejects of follows and quote requests are queued too, so they get the same retries; other single-target activities (Follow, Undo, Block, relay operations) are sent immediately. Docker runs the drainer itself every `QUEUE_INTERVAL` seconds (default 5); no cron entry needed.
 
+### Replies from other servers
+
+Post pages show replies from other servers as plain text (their HTML never reaches the page), with edits applied and deleted replies removed. Replies received before this was added only show a link until their text is fetched, once:
+
+```bash
+php bin/fetch_replies.php                          # or, with Docker:
+docker compose exec bot php bin/fetch_replies.php
+```
+
 ### Tests
 
 ```bash

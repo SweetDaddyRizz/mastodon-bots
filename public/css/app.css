@@ -680,10 +680,24 @@ a.post-byline:hover .post-author {
 .post-card--focus .post-time {
     font-size: .85rem
 }
-/* Separates the opened post from the replies below it. */
-.thread-replies-heading {
+/* "Post" and "Replies": split the thread around the opened post. */
+.thread-heading {
     font-size: 1rem;
     margin: 1rem 0 0.5rem
+}
+/* Back to profile already sits above when the opened post starts the thread. */
+.thread > .thread-heading:first-child {
+    margin-top: 0
+}
+/* Notes on a reply from another server: unfetched text, attachments. */
+.post-remote-note {
+    margin-top: 0.5rem;
+    font-size: .85rem;
+    color: var(--text-muted)
+}
+.post-remote-note a {
+    text-decoration: underline;
+    text-underline-offset: 0.15em
 }
 .post-card--focus .post-footer {
     margin-top: 0.5rem;

@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/helpers.php';
 require_once __DIR__ . '/autolink.php';
+require_once __DIR__ . '/url_guard.php';
 
 const AP_PUBLIC  = 'https://www.w3.org/ns/activitystreams#Public';
 const AP_CONTEXT = [
@@ -532,8 +533,13 @@ function load_thread_descendants(array $post, int $limit = 100, int $depth = 1):
  * Record a remote reply to one of our posts. Only public and unlisted replies
  * count, so a reply sent as a DM or to followers only never shows up in a
  * public count.
+ *
+ * Its text and author are kept too, from the delivered Note and the signing
+ * actor's document, so the post page can show it. A Note whose id is on
+ * another server than its sender is counted but its text is not trusted;
+ * bin/fetch_replies.php can fetch it from its own server later.
  */
-function record_reply(int $postId, string $actorUri, array $replyObject): void {
+function record_reply(int $postId, string $actorUri, array $replyObject, ?array $actor = null): void {
     $objectId = $replyObject['id'] ?? '';
     if (!is_string($objectId) || $objectId === '') return;
 
@@ -546,6 +552,154 @@ function record_reply(int $postId, string $actorUri, array $replyObject): void {
     db_run(
         "INSERT OR IGNORE INTO replies (post_id, actor_uri, object_id) VALUES (?, ?, ?)",
         [$postId, $actorUri, $objectId]
+    );
+    if (url_guard_same_origin($objectId, $actorUri)) {
+        store_reply_content($objectId, $actorUri, $replyObject, $actor);
+    }
+}
+
+/**
+ * Apply an edit (Update{Note}) to a remote reply we have recorded. Only the
+ * reply's own author can change it.
+ */
+function update_reply(string $actorUri, array $replyObject, ?array $actor = null): void {
+    $objectId = $replyObject['id'] ?? '';
+    if (!is_string($objectId) || $objectId === '' || !url_guard_same_origin($objectId, $actorUri)) return;
+    store_reply_content($objectId, $actorUri, $replyObject, $actor);
+}
+
+/** Save a reply Note's text and its author's names onto its replies row. */
+function store_reply_content(string $objectId, string $actorUri, array $note, ?array $actor): void {
+    $fields = reply_note_fields($note) + reply_actor_fields($actor, $actorUri);
+    db_run(
+        "UPDATE replies SET content_text = ?, summary = ?, language = ?, url = ?, attachment_count = ?,
+                            published_at = ?, updated_at = ?, actor_name = ?, actor_handle = ?, actor_url = ?
+         WHERE object_id = ? AND actor_uri = ?",
+        [$fields['content_text'], $fields['summary'], $fields['language'], $fields['url'],
+         $fields['attachment_count'], $fields['published_at'], $fields['updated_at'],
+         $fields['actor_name'], $fields['actor_handle'], $fields['actor_url'], $objectId, $actorUri]
+    );
+}
+
+/** What a remote reply Note says, reduced to plain text and checked values. */
+function reply_note_fields(array $note): array {
+    $html = $note['content'] ?? '';
+    $lang = '';
+    if (is_array($note['contentMap'] ?? null) && $note['contentMap']) {
+        $lang = (string) array_key_first($note['contentMap']);
+        if (!is_string($html) || $html === '') $html = reset($note['contentMap']);
+    }
+    $summary = $note['summary'] ?? '';
+    $time = static fn($v) => is_string($v) && $v !== '' ? gmdate('Y-m-d H:i:s', db_time_unix($v)) : null;
+
+    return [
+        'content_text'     => remote_html_to_text(is_string($html) ? $html : ''),
+        'summary'          => is_string($summary) ? mb_substr(remote_html_to_text($summary), 0, 500) : '',
+        'language'         => preg_match('/^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$/', $lang) ? $lang : '',
+        'url'              => remote_web_url($note['url'] ?? null) ?? (string) $note['id'],
+        'attachment_count' => count(array_filter((array) ($note['attachment'] ?? []))),
+        'published_at'     => $time($note['published'] ?? null) ?? gmdate('Y-m-d H:i:s'),
+        'updated_at'       => $time($note['updated'] ?? null),
+    ];
+}
+
+/** Display name, user@host and profile page of a reply's author. */
+function reply_actor_fields(?array $actor, string $actorUri): array {
+    $host = (string) parse_url($actorUri, PHP_URL_HOST);
+    $user = is_string($actor['preferredUsername'] ?? null) && $actor['preferredUsername'] !== ''
+        ? $actor['preferredUsername']
+        : basename((string) parse_url($actorUri, PHP_URL_PATH));
+    $name = is_string($actor['name'] ?? null) ? trim(remote_html_to_text($actor['name'])) : '';
+    return [
+        'actor_name'   => mb_substr($name, 0, 100),
+        'actor_handle' => mb_substr($user, 0, 100) . '@' . $host,
+        'actor_url'    => remote_web_url($actor['url'] ?? null) ?? $actorUri,
+    ];
+}
+
+/**
+ * The first http(s) address in an ActivityPub url value, which may be a
+ * string, a Link object or a list of either.
+ */
+function remote_web_url(mixed $value): ?string {
+    foreach (is_array($value) && array_is_list($value) ? $value : [$value] as $item) {
+        $href = is_array($item) ? ($item['href'] ?? null) : $item;
+        if (is_string($href) && preg_match('#^https?://#i', $href) && filter_var($href, FILTER_VALIDATE_URL)) {
+            return $href;
+        }
+    }
+    return null;
+}
+
+/**
+ * Plain text of another server's post HTML: paragraphs become blank lines and
+ * <br> a line break. No markup from another server reaches our pages; links
+ * keep their address as text (Mastodon hides part of it in spans, which
+ * stripping the tags puts back together).
+ */
+function remote_html_to_text(string $html): string {
+    $html = (string) preg_replace('#<br\s*/?>#i', "\n", $html);
+    $html = (string) preg_replace('#</p\s*>#i', "\n\n", $html);
+    $text = html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    $text = (string) preg_replace("/[ \t]+\n/", "\n", $text);
+    $text = (string) preg_replace("/\n{3,}/", "\n\n", $text);
+    return mb_substr(trim($text), 0, 5000);
+}
+
+/**
+ * Remote reply text as HTML: escaped paragraphs and line breaks, with web
+ * addresses made into links that search engines don't follow.
+ */
+function remote_text_to_html(string $text): string {
+    $paragraphs = preg_split("/\n{2,}/", trim($text)) ?: [];
+    $out = '';
+    foreach ($paragraphs as $para) {
+        $parts = preg_split('#(https?://[^\s<>"]+)#i', $para, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [];
+        $html = '';
+        foreach ($parts as $i => $part) {
+            // Odd parts are the captured addresses.
+            if ($i % 2 === 1) {
+                $url   = rtrim($part, '.,;:!?)');
+                $html .= '<a href="' . h($url) . '" rel="nofollow noopener noreferrer ugc">' . h($url) . '</a>'
+                       . h(substr($part, strlen($url)));
+            } else {
+                $html .= nl2br(h($part), false);
+            }
+        }
+        $out .= '<p>' . $html . '</p>';
+    }
+    return $out;
+}
+
+/**
+ * Fetch the text of replies recorded before it was stored (bin/fetch_replies.php).
+ * A reply is kept only if its own server confirms the Note's id and that its
+ * author is the account that sent it. Returns the object ids not fetched.
+ */
+function fetch_missing_reply_texts(callable $fetch): array {
+    $failed = [];
+    foreach (db_all("SELECT object_id, actor_uri FROM replies WHERE content_text IS NULL ORDER BY id") as $row) {
+        $note   = $fetch($row['object_id']);
+        $author = is_array($note) ? ($note['attributedTo'] ?? null) : null;
+        if (is_array($author)) $author = $author['id'] ?? ($author[0]['id'] ?? $author[0] ?? null);
+
+        if (!is_array($note) || ($note['id'] ?? null) !== $row['object_id'] || $author !== $row['actor_uri']) {
+            $failed[] = $row['object_id'];
+            continue;
+        }
+        store_reply_content($row['object_id'], $row['actor_uri'], $note, $fetch($row['actor_uri']));
+    }
+    return $failed;
+}
+
+/**
+ * The remote replies to a post, oldest first. Those whose text was never
+ * stored still come back (content_text NULL), so the page can link to them.
+ */
+function load_remote_replies(int $postId): array {
+    return db_all(
+        "SELECT * FROM replies WHERE post_id = ? ORDER BY COALESCE(published_at, created_at) ASC, id ASC",
+        [$postId]
     );
 }
 

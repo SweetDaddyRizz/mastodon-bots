@@ -121,14 +121,83 @@ test_group('post page');
 $status = render_page($dir, 'public/status.php', ['_route' => 'status', 'username' => 'decoder', 'status_id' => '26'], '/@decoder/26');
 check('a Thread heading leads straight to the posts', str_contains($status, '<h1 class="visually-hidden">Thread</h1><div class="thread">'));
 check('a post without replies still has the Replies heading', str_contains($status,
-    '<h3 class="thread-replies-heading">Replies</h3><div class="card empty-state">No replies yet.</div>'));
-// Post 25 has a reply from another server only: its count says 1.
-db_run("INSERT INTO replies (post_id, object_id, actor_uri) VALUES (?, 'https://remote.example/r/1', 'https://remote.example/u/a')",
-    [(int) db_get("SELECT id FROM posts WHERE activity_id LIKE '%/statuses/25'")['id']]);
-$remoteOnly = render_page($dir, 'public/status.php', ['_route' => 'status', 'username' => 'decoder', 'status_id' => '25'], '/@decoder/25');
-check('remote-only replies are not called "no replies"', str_contains($remoteOnly, 'Replies from other servers aren’t shown here.')
-    && !str_contains($remoteOnly, 'No replies yet.'));
-check('the parent post comes before the reply', array_slice(post_numbers($status), 0, 2) === [1, 26]);
+    '<h3 class="thread-heading">Replies</h3><div class="card empty-state">No replies yet.</div>'));
+preg_match_all('#<h([1-6])[^>]*>([^<]+)</h\1>#', $status, $hm);
+check_same('headings: Thread, then Post, then Replies', ['1 Thread', '2 Post', '3 Replies'],
+    array_map(fn($l, $t) => "$l $t", $hm[1], $hm[2]));
+check('the parent post comes before the Post heading', strpos($status, '<p>post 1</p>') < strpos($status, '>Post</h2>')
+    && strpos($status, '>Post</h2>') < strpos($status, '<p>post 26</p>'));
+
+test_group('replies from other servers');
+$post1 = (int) db_get("SELECT id FROM posts WHERE activity_id LIKE '%/statuses/1'")['id'];
+$alice = ['id' => 'https://remote.example/users/alice', 'preferredUsername' => 'alice', 'name' => 'Alice <b>A.</b>',
+          'url' => 'https://remote.example/@alice'];
+// Before the local reply (post 26 is at 00:26) and after it.
+record_reply($post1, $alice['id'], [
+    'id' => 'https://remote.example/users/alice/statuses/1', 'url' => 'https://remote.example/@alice/1',
+    'to' => [AP_PUBLIC], 'published' => '2026-12-09T00:20:00Z', 'contentMap' => ['de' => ''],
+    'content' => '<p>Hallo <script>alert(1)</script>there</p><p>See <a href="https://x.example/a">'
+               . '<span class="invisible">https://</span><span>x.example/a</span></a></p>',
+], $alice);
+record_reply($post1, $alice['id'], [
+    'id' => 'https://remote.example/users/alice/statuses/2', 'to' => [AP_PUBLIC], 'published' => '2026-12-09T00:40:00Z',
+    'summary' => 'spoilers', 'content' => '<p>later one</p>', 'attachment' => [['url' => 'https://remote.example/a.png']],
+], $alice);
+// Sent by alice but naming a Note on another server: counted, text not trusted.
+record_reply($post1, $alice['id'], ['id' => 'https://victim.example/notes/1', 'to' => [AP_PUBLIC], 'content' => '<p>forged</p>'], $alice);
+check_same('forged text not stored', null,
+    db_get("SELECT content_text FROM replies WHERE object_id = 'https://victim.example/notes/1'")['content_text']);
+
+$thread = render_page($dir, 'public/status.php', ['_route' => 'status', 'username' => 'decoder', 'status_id' => '1'], '/@decoder/1');
+$at = fn(string $s) => strpos($thread, $s);
+check('shown in date order around the local reply', $at('Hallo') !== false && $at('Hallo') < $at('<p>post 26</p>')
+    && $at('<p>post 26</p>') < $at('later one'));
+check('no remote markup reaches the page', !str_contains($thread, '<script>alert') && str_contains($thread, '<p>Hallo alert(1)there</p>'));
+check('links rebuilt from their address', str_contains($thread,
+    '<a href="https://x.example/a" rel="nofollow noopener noreferrer ugc">https://x.example/a</a>'));
+check('marked with its language', str_contains($thread, '<div class="post-content-body" lang="de"><p>Hallo'));
+check('author name as text, handle, profile link', str_contains($thread,
+    '<a href="https://remote.example/@alice" rel="nofollow noopener noreferrer" class="post-byline"><span class="post-author">Alice A.</span> <span class="post-handle">@alice@remote.example</span></a>'));
+check('the card opens the reply on its server', str_contains($thread, 'data-post-url="https://remote.example/@alice/1"'));
+check('content warning hides it', (bool) preg_match('#<details class="cw-details">.*spoilers.*later one.*</details>#s', $thread));
+check('attachments pointed to', str_contains($thread, 'Has an attachment'));
+// iOS VoiceOver still lands on links hidden with aria-hidden.
+check('no link is hidden from screen readers', !preg_match('#<a [^>]*aria-hidden#', $thread . $status . $profile));
+// Safari reads the letter drawn in an SVG avatar unless the image is hidden.
+check('avatars are hidden decorative images, on post pages', preg_match_all('#<img src="[^"]*" alt="" aria-hidden="true" class="post-avatar">#', $thread) >= 4);
+check('and on profiles', !str_contains($profile, 'alt="" class="post-avatar"')
+    && str_contains($profile, 'alt="" aria-hidden="true" class="post-avatar"'));
+check('one not yet fetched links to its server', str_contains($thread, 'hasn’t been fetched yet. <a href="https://victim.example/notes/1"'));
+
+test_group('edits to replies from other servers');
+update_reply('https://remote.example/users/mallory', ['id' => 'https://remote.example/users/alice/statuses/2', 'content' => '<p>hijacked</p>'], null);
+check_same('only the author can edit', 'later one',
+    db_get("SELECT content_text FROM replies WHERE object_id = 'https://remote.example/users/alice/statuses/2'")['content_text']);
+update_reply($alice['id'], ['id' => 'https://remote.example/users/alice/statuses/2', 'content' => '<p>later, edited</p>',
+    'published' => '2026-12-09T00:40:00Z', 'updated' => '2026-12-09T01:00:00Z'], $alice);
+$row = db_get("SELECT * FROM replies WHERE object_id = 'https://remote.example/users/alice/statuses/2'");
+check_same('the author\'s edit applies', 'later, edited', $row['content_text']);
+check_same('and is marked edited', '2026-12-09 01:00:00', $row['updated_at']);
+
+test_group('fetching replies recorded before their text was kept');
+$post2 = (int) db_get("SELECT id FROM posts WHERE activity_id LIKE '%/statuses/2'")['id'];
+foreach (['https://old.example/notes/1', 'https://old.example/notes/2', 'https://old.example/notes/3'] as $id) {
+    db_run("INSERT INTO replies (post_id, object_id, actor_uri) VALUES (?, ?, 'https://old.example/users/bob')", [$post2, $id]);
+}
+$docs = [
+    'https://old.example/notes/1' => ['id' => 'https://old.example/notes/1', 'attributedTo' => 'https://old.example/users/bob',
+                                      'content' => '<p>from before</p>', 'published' => '2026-12-01T10:00:00Z'],
+    // Answers with a Note by someone else.
+    'https://old.example/notes/2' => ['id' => 'https://old.example/notes/2', 'attributedTo' => 'https://old.example/users/eve',
+                                      'content' => '<p>not bob</p>'],
+    'https://old.example/users/bob' => ['id' => 'https://old.example/users/bob', 'preferredUsername' => 'bob', 'name' => 'Bob'],
+];
+$failed = fetch_missing_reply_texts(fn(string $uri) => $docs[$uri] ?? null);
+$fetchedRow = db_get("SELECT * FROM replies WHERE object_id = 'https://old.example/notes/1'");
+check_same('text and author stored', ['from before', 'Bob', 'bob@old.example'],
+    [$fetchedRow['content_text'], $fetchedRow['actor_name'], $fetchedRow['actor_handle']]);
+check_same('a Note by someone else, or none, is not stored',
+    ['https://victim.example/notes/1', 'https://old.example/notes/2', 'https://old.example/notes/3'], $failed);
 
 test_group('homepage');
 $home = render_page($dir, 'public/home.php', [], '/');

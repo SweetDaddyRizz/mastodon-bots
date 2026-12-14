@@ -3,9 +3,11 @@
 // has already scrolled). The post's address selects itself on focus, ready to
 // copy into another server's search.
 (function () {
+  // Scroll to its "Post" heading, so the heading shows too.
   var focus = document.querySelector('.post-card--focus');
-  if (focus && focus.previousElementSibling && !location.hash && window.scrollY === 0) {
-    focus.scrollIntoView({block: 'start'});
+  var hasEarlier = focus && document.querySelector('.thread .post-card') !== focus;
+  if (hasEarlier && !location.hash && window.scrollY === 0) {
+    (focus.previousElementSibling || focus).scrollIntoView({block: 'start'});
   }
 
   document.addEventListener('focusin', function (e) {
