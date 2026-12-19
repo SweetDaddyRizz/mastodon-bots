@@ -29,6 +29,7 @@ default timezone stay isolated. Exit status is non-zero if anything fails.
 | `test_timestamps.php` | UTC/local drift that backdated federated `published` times |
 | `test_auth.php` | Admin login brute force; bot username enumeration via response timing, including passwords hashed at an older, cheaper bcrypt cost |
 | `test_public_posts.php` | The public posts API leaking private/direct posts, skipping or repeating posts across pages, missing edits and deletes, or storing client addresses; outbox `min_id` paging skipping posts |
+| `test_boosts.php` | Boosts never reaching the author; followers-only posts, non-posts or forged Notes boosted; boosts gone missing or repeated across profile and outbox pages; remote boosted text reaching the page as markup; strangers editing or deleting a boosted post; a boosted post's deletion not reaching the booster's followers |
 | `test_replies.php` | Replies never reaching the author (or their edits and deletion); reply targets stored as typed; a remote document redirecting delivery to a third party; replies widening visibility |
 | `test_threads.php` | Replies listed as separate posts on the profile instead of in their thread; threads exposing followers-only posts; reply loops |
 | `test_web_pages.php` | Remote reply markup reaching the page, forged or hijacked remote replies, replies out of date order; media showing past a content warning; post counts revealing private posts; posts unreachable past the first page; replies on the homepage; missing `lang`, `<time>` and decorative-image markup |

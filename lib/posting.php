@@ -7,6 +7,7 @@ require_once __DIR__ . '/activity.php';
 require_once __DIR__ . '/autolink.php';
 require_once __DIR__ . '/http_sig.php';
 require_once __DIR__ . '/deliver.php';
+require_once __DIR__ . '/media_helper.php';
 
 /*
  * Creating, editing and deleting a bot's posts, shared by the admin form and
@@ -94,7 +95,34 @@ function edit_post(array $account, array $post, string $content, string $cw, ?ca
 
     $updated = db_get("SELECT * FROM posts WHERE id = ?", [$post['id']]);
     $note    = build_note($updated, $account, load_post_attachments((int)$post['id']), load_post_tags((int)$post['id']));
-    deliver_to_followers(build_update($note, $account), $account, mention_inboxes($mentions, $fetch));
+    deliver_to_followers(build_update($note, $account), $account,
+        [...mention_inboxes($mentions, $fetch), ...post_booster_inboxes((int)$post['id'])]);
+}
+
+/**
+ * Delete a post: send the Delete to everyone who got the post, remove its
+ * media and mark it deleted.
+ */
+function delete_post(array $account, array $post, ?callable $fetch = null): void {
+    $postId = (int)$post['id'];
+    deliver_to_followers(build_delete($post['activity_id'], $account), $account,
+        [...post_mention_inboxes($postId, $account, $fetch), ...post_booster_inboxes($postId)]);
+    delete_post_media($postId, (int)$account['id']);
+    db_run("UPDATE posts SET deleted_at = datetime('now') WHERE id = ?", [$postId]);
+}
+
+/**
+ * Inboxes of the followers of every bot here that boosted a post, so its
+ * edits and deletion reach the servers that saw it only through a boost.
+ */
+function post_booster_inboxes(int $postId): array {
+    $rows = db_all(
+        "SELECT DISTINCT COALESCE(NULLIF(f.shared_inbox, ''), f.follower_inbox) AS inbox
+         FROM sent_boosts b JOIN followers f ON f.account_id = b.account_id AND f.accepted = 1
+         WHERE b.post_id = ?",
+        [$postId]
+    );
+    return array_values(array_filter(array_column($rows, 'inbox')));
 }
 
 /**
@@ -184,6 +212,16 @@ function resolve_reply_target(string $url, callable $fetch): ?array {
         return $row ? ['id' => $localId, 'author' => actor_url($row['username'])] : null;
     }
 
+    $remote = resolve_remote_post($url, $fetch);
+    return $remote ? ['id' => $remote['id'], 'author' => $remote['author']] : null;
+}
+
+/**
+ * A post on another server: ['id' => its canonical id, 'author' => its
+ * author's actor URI, 'object' => the document its own server sent], or null.
+ * Trusted as resolve_reply_target() describes.
+ */
+function resolve_remote_post(string $url, callable $fetch): ?array {
     $object = $fetch($url);
     $id     = $object['id'] ?? null;
     if (!is_string($id) || $id === '') return null;
@@ -197,7 +235,7 @@ function resolve_reply_target(string $url, callable $fetch): ?array {
     $author = ap_first_id($object['attributedTo'] ?? null);
     if ($author === null || !url_guard_same_origin($author, $id)) return null;
 
-    return ['id' => $id, 'author' => $author];
+    return ['id' => $id, 'author' => $author, 'object' => $object];
 }
 
 /** The first id in an AS2 reference: a string, an object with an id, or a list of either. */

@@ -132,11 +132,15 @@ require BASE_PATH . '/templates/layout.php';
 <?php if (empty($posts)): ?>
 <div class="card empty-state">No posts yet.</div>
 <?php else: ?>
-  <?php $linkAuthor = false; ?>
-  <?php foreach ($posts as $post):
-    $post['username']     = $account['username'];
-    $post['display_name'] = $account['display_name'];
-    $post['avatar_path']  = $account['avatar_path'];
+  <?php foreach ($posts as $entry):
+    if (isset($entry['remote'])) {
+        $reply = $entry['remote'];
+        require BASE_PATH . '/templates/remote_reply_card.php';
+        continue;
+    }
+    // A boosted post may be another bot's, whose name links to its profile.
+    $post       = $entry['post'];
+    $linkAuthor = $post['username'] !== $account['username'];
     require BASE_PATH . '/templates/post_card.php';
   endforeach; ?>
   <?php if ($olderUrl): ?>

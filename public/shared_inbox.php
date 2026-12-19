@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once LIB_PATH . '/http_sig.php';
 require_once LIB_PATH . '/activity.php';
+require_once LIB_PATH . '/boosts.php';
 require_once LIB_PATH . '/deliver.php';
 require_once LIB_PATH . '/logger.php';
 
@@ -106,7 +107,7 @@ function dispatch_inbox_activity(array $account, array $actor, array $activity, 
         'Like'     => shared_handle_like($account, $actor, $activity, $body, $actorUri),
         'Announce' => shared_handle_announce($account, $actor, $activity, $body, $actorUri),
         'Create'   => shared_handle_create($account, $actor, $activity, $body, $actorUri),
-        'Update'   => is_array($activity['object'] ?? null) ? update_reply($actorUri, $activity['object'], $actor) : null,
+        'Update'   => shared_handle_update($actor, $activity, $actorUri),
         'Delete'   => shared_handle_delete($account, $actor, $activity, $body, $actorUri),
         'Block'        => shared_handle_block($account, $actor, $activity, $body, $actorUri),
         'Move'         => shared_handle_move($account, $actor, $activity, $body, $actorUri),
@@ -297,10 +298,18 @@ function shared_handle_delete(array $account, array $actor, array $activity, str
             log_activity((int)$account['id'], 'in', 'Delete', $body, $actorUri, '', 'received');
         }
     } else {
-        // Remote post deletion — clean up any quote or reply record for this activity
+        // Remote post deletion — clean up any quote, reply or boost record for this activity
         db_run("DELETE FROM quotes WHERE activity_id = ? AND actor_uri = ?", [$objectId, $actorUri]);
         forget_reply($objectId, $actorUri);
+        forget_boosted_post($objectId, $actorUri);
     }
+}
+
+function shared_handle_update(array $actor, array $activity, string $actorUri): void {
+    $obj = $activity['object'] ?? null;
+    if (!is_array($obj)) return;
+    update_reply($actorUri, $obj, $actor);
+    update_boosted_post($actorUri, $obj, $actor);
 }
 
 function shared_handle_block(array $account, array $actor, array $activity, string $body, string $actorUri): void {

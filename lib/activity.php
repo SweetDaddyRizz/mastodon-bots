@@ -358,16 +358,36 @@ function build_move(array $account, string $newAccountUri): array {
     ];
 }
 
-function build_announce(array $account, string $postUri): array {
+/**
+ * A boost: public, and addressed to the post's author as well as the bot's
+ * followers, as Mastodon addresses it. $published is a database time.
+ */
+function build_announce(array $account, string $id, string $postUri, string $authorUri, ?string $published = null): array {
+    $cc = [followers_url($account['username'])];
+    if ($authorUri !== actor_url($account['username'])) $cc[] = $authorUri;
     return [
         '@context'  => 'https://www.w3.org/ns/activitystreams',
-        'id'        => actor_url($account['username']) . '/announces/' . generate_uuid(),
+        'id'        => $id,
         'type'      => 'Announce',
         'actor'     => actor_url($account['username']),
         'to'        => [AP_PUBLIC],
-        'cc'        => [followers_url($account['username'])],
+        'cc'        => $cc,
         'object'    => $postUri,
-        'published' => ap_timestamp(),
+        'published' => ap_timestamp($published),
+    ];
+}
+
+function build_undo_announce(array $account, array $announce): array {
+    $object = $announce;
+    unset($object['@context']);
+    return [
+        '@context' => 'https://www.w3.org/ns/activitystreams',
+        'id'       => $announce['id'] . '/undo',
+        'type'     => 'Undo',
+        'actor'    => actor_url($account['username']),
+        'to'       => $announce['to'],
+        'cc'       => $announce['cc'],
+        'object'   => $object,
     ];
 }
 
@@ -542,12 +562,7 @@ function load_thread_descendants(array $post, int $limit = 100, int $depth = 1):
 function record_reply(int $postId, string $actorUri, array $replyObject, ?array $actor = null): void {
     $objectId = $replyObject['id'] ?? '';
     if (!is_string($objectId) || $objectId === '') return;
-
-    $audience = array_filter(
-        array_merge((array) ($replyObject['to'] ?? []), (array) ($replyObject['cc'] ?? [])),
-        'is_string'
-    );
-    if (!array_intersect([AP_PUBLIC, 'as:Public', 'Public'], $audience)) return;
+    if (!ap_is_public($replyObject)) return;
 
     db_run(
         "INSERT OR IGNORE INTO replies (post_id, actor_uri, object_id) VALUES (?, ?, ?)",
@@ -556,6 +571,15 @@ function record_reply(int $postId, string $actorUri, array $replyObject, ?array 
     if (url_guard_same_origin($objectId, $actorUri)) {
         store_reply_content($objectId, $actorUri, $replyObject, $actor);
     }
+}
+
+/** Whether an object is public or unlisted: addressed to Public in to or cc. */
+function ap_is_public(array $object): bool {
+    $audience = array_filter(
+        array_merge((array) ($object['to'] ?? []), (array) ($object['cc'] ?? [])),
+        'is_string'
+    );
+    return (bool) array_intersect([AP_PUBLIC, 'as:Public', 'Public'], $audience);
 }
 
 /**

@@ -17,6 +17,9 @@ require BASE_PATH . '/templates/admin/layout.php';
 <?php if (isset($_GET['updated'])): ?><div class="alert alert-success">Post updated.</div><?php endif; ?>
 <?php if (isset($_GET['deleted'])): ?><div class="alert alert-success">Post deleted.</div><?php endif; ?>
 <?php if (!empty($postError)): ?><div class="alert alert-error"><?= h($postError) ?></div><?php endif; ?>
+<?php if (isset($_GET['boosted'])): ?><div class="alert alert-success">Post boosted.</div><?php endif; ?>
+<?php if (isset($_GET['unboosted'])): ?><div class="alert alert-success">Boost undone.</div><?php endif; ?>
+<?php if (!empty($boostError)): ?><div class="alert alert-error"><?= h($boostError) ?></div><?php endif; ?>
 
 <?php if ($editPost): ?>
 <!-- Edit Post Form -->
@@ -140,6 +143,21 @@ require BASE_PATH . '/templates/admin/layout.php';
   <?php endif; ?>
 </div>
 
+<!-- Boost -->
+<div class="card">
+  <h2>Boost a Post</h2>
+  <form method="POST" action="<?= h(admin_url('post/' . $account['id'] . '/boost')) ?>">
+    <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
+    <div class="form-group">
+      <label for="boost-url">Post address</label>
+      <input type="url" id="boost-url" name="boost_url" required placeholder="https://mastodon.social/@user/123"
+             aria-describedby="boost-url-hint" value="<?= h(!empty($boostError) ? (string)($_POST['boost_url'] ?? '') : '') ?>">
+      <small class="form-hint" id="boost-url-hint">The post's page or its ActivityPub id, on this instance or any other. Public and unlisted posts only. The boost goes to this bot's followers and the post's author, and shows on the bot's profile.</small>
+    </div>
+    <button type="submit" class="btn btn-primary">Boost</button>
+  </form>
+</div>
+
 <!-- Media Upload -->
 <div class="card" id="upload">
   <h2>Upload Media for Later</h2>
@@ -199,6 +217,48 @@ require BASE_PATH . '/templates/admin/layout.php';
             data-confirm="Delete this post?" class="inline-form">
         <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
         <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+      </form>
+    </div>
+  </div>
+</div>
+<?php endforeach; ?>
+<?php endif; ?>
+
+<!-- Boost List -->
+<h2 class="posts-heading" id="boosts">Recent Boosts</h2>
+<?php if (empty($botBoosts)): ?>
+<div class="card no-posts">No boosts yet.</div>
+<?php else: ?>
+<?php foreach ($botBoosts as $b):
+    $_bLocal = $b['post_id'] !== null;
+    $_bLink  = $_bLocal
+        ? profile_url((string)$b['local_username']) . '/' . rawurlencode(basename($b['object_id']))
+        : ($b['url'] !== '' ? $b['url'] : $b['object_id']);
+    $_bWho   = $_bLocal ? '@' . $b['local_username'] : '@' . ($b['actor_handle'] !== '' ? $b['actor_handle'] : $b['author_uri']);
+?>
+<div class="card">
+  <div class="flex-between">
+    <div class="post-list-body">
+      <div class="post-meta-line">Boosted from <?= h($_bWho) ?></div>
+      <?php if ($_bLocal && $b['local_deleted_at'] !== null): ?>
+      <div class="post-content-text"><em>This post has been deleted.</em></div>
+      <?php elseif ($_bLocal): ?>
+      <div class="post-content-text"><?= $b['local_html'] ?></div>
+      <?php elseif ($b['content_text'] !== null): ?>
+        <?php if ($b['summary'] !== ''): ?>
+        <div class="post-cw-label">⚠️ <?= h($b['summary']) ?></div>
+        <?php endif; ?>
+      <div class="post-content-text"><?= remote_text_to_html($b['content_text']) ?></div>
+      <?php endif; ?>
+      <div class="post-meta-line"><?= h(format_datetime($b['created_at'], 'M j, Y g:i A')) ?></div>
+    </div>
+    <div class="flex-actions">
+      <a href="<?= h($_bLink) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">View</a>
+      <form method="POST" action="<?= h(admin_url('post/' . $account['id'] . '/unboost')) ?>"
+            data-confirm="Undo this boost?" class="inline-form">
+        <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
+        <input type="hidden" name="boost_id" value="<?= (int)$b['id'] ?>">
+        <button type="submit" class="btn btn-danger btn-sm">Undo Boost</button>
       </form>
     </div>
   </div>

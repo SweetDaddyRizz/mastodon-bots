@@ -1,7 +1,8 @@
 <?php
 declare(strict_types=1);
 
-// $adminSegs: ['post','N'], ['post','N','create'], ['post','N','P','edit'], ['post','N','P','delete']
+// $adminSegs: ['post','N'], ['post','N','create'], ['post','N','P','edit'], ['post','N','P','delete'],
+//             ['post','N','boost'], ['post','N','unboost']
 $botId      = isset($adminSegs[1]) && is_numeric($adminSegs[1]) ? (int)$adminSegs[1] : null;
 $postId     = isset($adminSegs[2]) && is_numeric($adminSegs[2]) ? (int)$adminSegs[2] : null;
 $postAction = $postId ? ($adminSegs[3] ?? '') : ($adminSegs[2] ?? '');
@@ -83,19 +84,37 @@ if ($postAction === 'delete' && $postId && is_post()) {
 
     $post = db_get("SELECT * FROM posts WHERE id = ? AND account_id = ?", [$postId, $account['id']]);
     if ($post) {
-        // Send Delete activity before removing
         require_once LIB_PATH . '/posting.php';
-        $delete = build_delete($post['activity_id'], $account);
-        deliver_to_followers($delete, $account, post_mention_inboxes((int)$post['id'], $account));
-
-        // Remove media files
-        delete_post_media($postId, (int)$account['id']);
-
-        // Soft delete
-        db_run("UPDATE posts SET deleted_at = datetime('now') WHERE id = ?", [$postId]);
+        delete_post($account, $post);
     }
 
     redirect(admin_url('post/' . $botId . '?deleted=1'));
+}
+
+require_once LIB_PATH . '/boosts.php';
+
+// Boost a post. On failure the form re-renders with the address and why.
+if ($postAction === 'boost' && is_post()) {
+    csrf_verify();
+
+    try {
+        boost_post($account, (string)($_POST['boost_url'] ?? ''));
+        redirect(admin_url('post/' . $botId . '?boosted=1#boosts'));
+    } catch (InvalidArgumentException $e) {
+        $boostError = 'Not boosted — ' . $e->getMessage();
+    }
+}
+
+// Undo a boost: ['post','N','unboost'] with the boost's id posted
+if ($postAction === 'unboost' && is_post()) {
+    csrf_verify();
+
+    $boost = db_get("SELECT * FROM sent_boosts WHERE id = ? AND account_id = ?", [(int)($_POST['boost_id'] ?? 0), $account['id']]);
+    if ($boost) {
+        unboost_post($account, $boost);
+    }
+
+    redirect(admin_url('post/' . $botId . '?unboosted=1#boosts'));
 }
 
 // Clear draft (delete all unattached pending media)
@@ -123,6 +142,16 @@ foreach ($botPosts as &$p) {
     $p['attachments'] = load_post_attachments((int)$p['id']);
 }
 unset($p);
+
+// Boosts, newest first. A boosted local post shows its current text.
+$botBoosts = db_all(
+    "SELECT b.*, p.content_html AS local_html, p.deleted_at AS local_deleted_at, a.username AS local_username
+     FROM sent_boosts b
+     LEFT JOIN posts p ON p.id = b.post_id
+     LEFT JOIN accounts a ON a.id = p.account_id
+     WHERE b.account_id = ? ORDER BY b.created_at DESC, b.id DESC LIMIT 50",
+    [$account['id']]
+);
 
 $editPost = $postId ? db_get("SELECT * FROM posts WHERE id = ? AND account_id = ?", [$postId, $account['id']]) : null;
 

@@ -10,6 +10,9 @@ declare(strict_types=1);
  * DELETE /api/post     - Delete a post (?post_id=)
  * PUT /api/post        - Edit a post (?post_id=)
  * GET /api/posts       - List recent posts for this bot
+ * POST /api/boost      - Boost a post, here or on another server
+ * POST /api/unboost    - Undo a boost
+ * GET /api/boosts      - List this bot's recent boosts
  * POST /api/follow     - Follow a remote account
  * POST /api/unfollow   - Unfollow
  * POST /api/block      - Block
@@ -20,6 +23,7 @@ declare(strict_types=1);
 
 require_once LIB_PATH . '/activity.php';
 require_once LIB_PATH . '/autolink.php';
+require_once LIB_PATH . '/boosts.php';
 require_once LIB_PATH . '/deliver.php';
 require_once LIB_PATH . '/http_sig.php';
 require_once LIB_PATH . '/logger.php';
@@ -58,6 +62,12 @@ if ($apiPath === 'post' && $method === 'POST') {
     api_list_posts($account);
 } elseif ($apiPath === 'media' && $method === 'POST') {
     api_upload_media($account);
+} elseif ($apiPath === 'boost' && $method === 'POST') {
+    api_boost($account);
+} elseif ($apiPath === 'unboost' && $method === 'POST') {
+    api_unboost($account);
+} elseif ($apiPath === 'boosts' && $method === 'GET') {
+    api_list_boosts($account);
 } elseif ($apiPath === 'follow' && $method === 'POST') {
     api_follow($account);
 } elseif ($apiPath === 'unfollow' && $method === 'POST') {
@@ -157,12 +167,50 @@ function api_delete_post(array $account): void {
         exit;
     }
 
-    $delete = build_delete($post['activity_id'], $account);
-    deliver_to_followers($delete, $account, post_mention_inboxes($postId, $account));
-    delete_post_media($postId, (int)$account['id']);
-    db_run("UPDATE posts SET deleted_at = datetime('now') WHERE id = ?", [$postId]);
+    delete_post($account, $post);
 
     echo json_encode(['id' => $postId, 'status' => 'deleted']);
+}
+
+function api_boost(array $account): void {
+    $url = trim((string)(request_json()['url'] ?? ''));
+
+    try {
+        $boost = boost_post($account, $url);
+    } catch (InvalidArgumentException $e) {
+        http_response_code(422);
+        echo json_encode(['error' => $e->getMessage()]);
+        exit;
+    }
+
+    echo json_encode(['id' => (int)$boost['id'], 'activity_id' => $boost['activity_id'],
+                      'object_id' => $boost['object_id'], 'status' => 'boosted']);
+}
+
+function api_unboost(array $account): void {
+    $data  = request_json();
+    $boost = isset($data['id'])
+        ? db_get("SELECT * FROM sent_boosts WHERE id = ? AND account_id = ?", [(int)$data['id'], $account['id']])
+        : find_sent_boost($account, (string)($data['url'] ?? ''));
+
+    if (!$boost) {
+        http_response_code(404);
+        echo json_encode(['error' => 'Boost not found']);
+        exit;
+    }
+
+    unboost_post($account, $boost);
+    echo json_encode(['id' => (int)$boost['id'], 'object_id' => $boost['object_id'], 'status' => 'unboosted']);
+}
+
+function api_list_boosts(array $account): void {
+    $limit  = min((int)($_GET['limit'] ?? 20), 100);
+    $boosts = db_all(
+        "SELECT id, activity_id, object_id, url, author_uri, created_at
+         FROM sent_boosts WHERE account_id = ? ORDER BY created_at DESC, id DESC LIMIT ?",
+        [$account['id'], $limit]
+    );
+    echo json_encode(['boosts' => $boosts]);
 }
 
 function api_list_posts(array $account): void {

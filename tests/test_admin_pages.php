@@ -84,4 +84,36 @@ check('says why nothing was published', str_contains($page, 'write something or 
 check('typed fields are kept', str_contains($page, 'value="kept cw"') && (bool) preg_match('#<option value="unlisted" selected>#', $page));
 check('staged media is not deleted', (int) db_get('SELECT COUNT(*) AS c FROM media_attachments WHERE account_id = ?', [$botId])['c'] === 1);
 
+/** Render admin/post.php for the bot in a child process; $post set means a POST. */
+function admin_post_page(string $dir, int $botId, string $action, ?array $post): string {
+    $runner = '<?php define("BASE_PATH", ' . var_export($dir, true) . '); define("LIB_PATH", ' . var_export(project_root() . '/lib', true) . ');'
+        . ' require LIB_PATH . "/db.php"; require LIB_PATH . "/helpers.php"; require LIB_PATH . "/media_helper.php";'
+        . ' require ' . var_export(project_root() . '/admin/auth.php', true) . ';'
+        . ' $_SERVER["REQUEST_METHOD"] = ' . var_export($post === null ? 'GET' : 'POST', true) . ';'
+        . ' $_POST = ' . var_export($post ?? [], true) . ' + ["csrf_token" => csrf_token()];'
+        . ' $adminSegs = ' . var_export(array_values(array_filter(['post', (string) $botId, $action])), true) . ';'
+        . ' require ' . var_export(project_root() . '/admin/post.php', true) . ';';
+    file_put_contents($dir . '/admin_runner.php', $runner);
+    $page = (string) shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($dir . '/admin_runner.php'));
+    unlink($dir . '/admin_runner.php');
+    return $page;
+}
+
+test_group('boosting from the admin');
+$page = admin_post_page($dir, $botId, 'boost', ['boost_url' => 'https://bot.example/@composer/999']);
+check('says why nothing was boosted', str_contains($page, 'Not boosted — There is no public or unlisted post at that address'), substr($page, 0, 500));
+check('the address is kept', str_contains($page, 'value="https://bot.example/@composer/999"'));
+db_run("INSERT INTO posts (account_id, activity_id, content_raw, content_html) VALUES (?, 'https://bot.example/users/composer/statuses/1', 'mine', '<p>my own post</p>')", [$botId]);
+db_run("INSERT INTO sent_boosts (account_id, object_id, activity_id, post_id, author_uri)
+        VALUES (?, 'https://bot.example/users/composer/statuses/1', 'https://bot.example/users/composer/announces/1', ?, 'https://bot.example/users/composer')",
+    [$botId, db_last_id()]);
+db_run("INSERT INTO sent_boosts (account_id, object_id, activity_id, author_uri, content_text, url, actor_handle)
+        VALUES (?, 'https://remote.example/notes/1', 'https://bot.example/users/composer/announces/2', 'https://remote.example/users/a',
+                'remote <b>text</b>', 'https://remote.example/@a/1', 'a@remote.example')", [$botId]);
+$page = admin_post_page($dir, $botId, '', null);
+check('a boosted local post shows its text', str_contains($page, '<div class="post-content-text"><p>my own post</p></div>'));
+check('a remote one its escaped text and author', str_contains($page, '<p>remote &lt;b&gt;text&lt;/b&gt;</p>') && str_contains($page, 'Boosted from @a@remote.example'));
+check('each can be undone, after a confirmation', preg_match_all('#data-confirm="Undo this boost\?"#', $page) === 2
+    && str_contains($page, 'name="boost_id" value="2"'));
+
 test_finish();

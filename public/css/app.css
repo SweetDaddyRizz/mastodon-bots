@@ -563,6 +563,12 @@ a.post-byline:hover .post-author {
     color: var(--text-muted);
     margin-top: 0.25rem
 }
+.post-boosted-by {
+    font-size: .8rem;
+    color: var(--text-muted);
+    margin: 0 0 0.5rem;
+    padding-left: 3.75rem
+}
 .post-quote-box {
     border: 0.0625rem solid var(--border);
     border-radius: 0.375rem;
@@ -742,6 +748,9 @@ a.post-byline:hover .post-author {
     .post-avatar {
         width: 2.5rem;
         height: 2.5rem
+    }
+    .post-boosted-by {
+        padding-left: 3.25rem
     }
     /* The time follows the handle instead of sitting alone on its own row. */
     .post-time {

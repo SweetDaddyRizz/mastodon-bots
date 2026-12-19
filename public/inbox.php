@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once LIB_PATH . '/http_sig.php';
 require_once LIB_PATH . '/activity.php';
+require_once LIB_PATH . '/boosts.php';
 require_once LIB_PATH . '/deliver.php';
 require_once LIB_PATH . '/logger.php';
 
@@ -300,10 +301,11 @@ function handle_create(array $account, array $actor, array $activity, string $bo
 }
 
 function handle_update_activity(array $_account, array $actor, array $activity): void {
-    // Only replies we show keep remote text, so only they need edits applied.
+    // Only replies and boosts we show keep remote text, so only they need edits applied.
     $obj = $activity['object'] ?? null;
     if (is_array($obj) && is_string($actor['id'] ?? null)) {
         update_reply($actor['id'], $obj, $actor);
+        update_boosted_post($actor['id'], $obj, $actor);
     }
 }
 
@@ -323,9 +325,10 @@ function handle_delete_activity(array $account, array $actor, array $activity, s
             log_activity((int)$account['id'], 'in', 'Delete', $body, $actorUri, '', 'received');
         }
     } else {
-        // Remote post deletion — clean up any quote or reply record for this activity
+        // Remote post deletion — clean up any quote, reply or boost record for this activity
         db_run("DELETE FROM quotes WHERE activity_id = ? AND actor_uri = ?", [$objectId, $actorUri]);
         forget_reply($objectId, $actorUri);
+        forget_boosted_post($objectId, $actorUri);
     }
 }
 

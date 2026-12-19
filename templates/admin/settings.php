@@ -197,6 +197,17 @@ curl -u botname:botpassword \
 curl -u botname:botpassword \
      -X DELETE "<?= h(base_url()) ?>/api/post?post_id=1"
 
+# Boost a post (here or on another server), and undo it
+curl -u botname:botpassword \
+     -X POST <?= h(base_url()) ?>/api/boost \
+     -H "Content-Type: application/json" \
+     -d '{"url":"https://mastodon.social/@alice/123"}'
+
+curl -u botname:botpassword \
+     -X POST <?= h(base_url()) ?>/api/unboost \
+     -H "Content-Type: application/json" \
+     -d '{"url":"https://mastodon.social/@alice/123"}'
+
 # Follow a remote account
 curl -u botname:botpassword \
      -X POST <?= h(base_url()) ?>/api/follow \

@@ -134,6 +134,7 @@ Very **simple API** to communicate with your bots.
 - Post with media (use ID from upload response)
 - Edit a post (but you can also do that manually via Admin)
 - Delete a post (but you can also do that manually via Admin)
+- Boost a post and undo a boost (or do it in Admin)
 - Follow a remote account
 - Read any bot's public posts without a password (see below)
 
@@ -210,6 +211,20 @@ curl -u botname:botpassword \
      -H "Content-Type: application/json" \
      -d '{"content":"Thanks!","in_reply_to":"https://mastodon.social/@user/123"}'
 ```
+
+### Can a bot boost a post?
+> Yes, any public or unlisted post, its own, another bot's on this instance, or one on any other server. Pass the post's URL to `/api/boost`, or paste it into "Boost a Post" on the bot's Post page in the admin. The page URL and the ActivityPub id both work.
+
+> The boost goes to the bot's followers and to the post's author, so the author is notified and their server counts it. It shows on the bot's profile, among its posts, and in its outbox. A post from another server is shown as plain text with its author, like replies are. If its author edits or deletes it, the bot's profile follows. Boosting the same post twice keeps the first boost.
+
+```
+curl -u botname:botpassword \
+     -X POST https://example.com/api/boost \
+     -H "Content-Type: application/json" \
+     -d '{"url":"https://mastodon.social/@user/123"}'
+```
+
+> To undo it, send the same URL to `/api/unboost` (or `{"id": N}` with the `id` from the boost response), or use "Undo Boost" in the admin. `GET /api/boosts` lists the bot's recent boosts.
 
 ### Can I manually create posts?
 > Yes, there is an admin UI to manually create, edit and delete posts.

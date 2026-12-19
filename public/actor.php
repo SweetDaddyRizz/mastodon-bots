@@ -31,29 +31,37 @@ if (($_GET['_route'] ?? '') !== 'profile') {
     exit;
 }
 
-// Otherwise serve HTML profile. Replies live in their thread on the status
-// page, so the default tab leaves them out, as Mastodon does.
+// Otherwise serve HTML profile: posts and boosts. Replies live in their thread
+// on the status page, so the default tab leaves them out, as Mastodon does.
+require_once LIB_PATH . '/boosts.php';
 $withReplies = !empty($_GET['with_replies']);
-[$olderSql, $olderParams] = older_than_condition((string)($_GET['max_id'] ?? ''));
-$posts = db_all(
-    post_card_select() . "
-     WHERE p.account_id = ? AND p.deleted_at IS NULL AND p.visibility IN ('public','unlisted')"
-     . ($withReplies ? '' : " AND COALESCE(p.in_reply_to_id, '') = ''") . $olderSql . "
-     ORDER BY p.published_at DESC, p.id DESC
-     LIMIT 21",
-    [$account['id'], ...$olderParams]
-);
+$timeline    = account_timeline($account, [
+    'replies' => $withReplies,
+    'before'  => (string)($_GET['max_id'] ?? ''),
+]);
 $olderUrl = null;
-if (count($posts) > 20) {
-    array_pop($posts);
+if ($timeline['more']) {
     $olderUrl = profile_url($username) . '?' . http_build_query(
-        ($withReplies ? ['with_replies' => 1] : []) + ['max_id' => end($posts)['id']]
+        ($withReplies ? ['with_replies' => 1] : []) + ['max_id' => end($timeline['items'])['cursor']]
     );
 }
 
-foreach ($posts as &$post) {
-    $post['attachments'] = load_post_attachments((int)$post['id']);
+$boostedBy = $account['display_name'] ?: $account['username'];
+$posts = [];
+foreach ($timeline['items'] as $item) {
+    if ($item['kind'] === 'post') {
+        $posts[] = ['post' => $item['row']];
+    } elseif (isset($item['post'])) {
+        $posts[] = ['post' => $item['post'] + ['boost_id' => $item['row']['id'], 'boosted_by' => $boostedBy]];
+    } else {
+        $posts[] = ['remote' => $item['row'] + ['boosted_by' => $boostedBy]];
+    }
 }
-unset($post);
+foreach ($posts as &$entry) {
+    if (isset($entry['post'])) {
+        $entry['post']['attachments'] = load_post_attachments((int)$entry['post']['id']);
+    }
+}
+unset($entry);
 
 require BASE_PATH . '/templates/profile.php';

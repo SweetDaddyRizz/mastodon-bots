@@ -2,6 +2,7 @@
 // Usage: include this template with $post array available
 // $post must have: id, activity_id, content_html, content_warning, visibility,
 //                  published_at, attachments[], username, display_name, avatar_path
+// and, shown as a bot's boost, boost_id and boosted_by (the booster's name).
 $_statusId  = basename($post['activity_id'] ?? '');
 $_postUrl   = profile_url($post['username'] ?? '') . '/' . rawurlencode($_statusId);
 $_isDetail  = isset($isDetailPage) && $isDetailPage;
@@ -25,7 +26,11 @@ $avatar = !empty($post['avatar_path'])
 <?php // One rule for the links: the author goes to the profile, the rest of the
       // card opens the post (posts.js; the time is the link without script). ?>
 <article class="card post-card<?= $_isDetail ? ' post-card--focus' : '' ?><?= $_depth ? ' post-card--reply' : '' ?>"
-         id="post-<?= h((string)$post['id']) ?>"<?= $_depth ? ' style="--thread-depth: ' . $_depth . '"' : '' ?><?= $_isDetail ? '' : ' data-post-url="' . h($_postUrl) . '"' ?>>
+         id="<?= !empty($post['boost_id']) ? 'boost-' . h((string)$post['boost_id']) : 'post-' . h((string)$post['id']) ?>"<?= $_depth ? ' style="--thread-depth: ' . $_depth . '"' : '' ?><?= $_isDetail ? '' : ' data-post-url="' . h($_postUrl) . '"' ?>>
+  <?php // First, so a screen reader hears who boosted it before whose post it is. ?>
+  <?php if (!empty($post['boosted_by'])): ?>
+  <p class="post-boosted-by"><span class="post-stat-icon post-stat-icon--boost" aria-hidden="true"></span> <?= h($post['boosted_by']) ?> boosted</p>
+  <?php endif; ?>
   <div class="post-body">
     <?php // Hidden itself: Safari reads the letter inside an SVG image despite
           // alt="". Not a link: VoiceOver reaches even hidden links. posts.js

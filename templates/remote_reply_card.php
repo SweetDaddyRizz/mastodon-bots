@@ -1,6 +1,7 @@
 <?php
-// Usage: include with $reply, a row from load_remote_replies().
-// A reply from another server, laid out like post_card.php. Its text was
+// Usage: include with $reply, a row from load_remote_replies(), or a
+// sent_boosts row (with actor_uri and boosted_by) for a bot's boost of it.
+// A post from another server, laid out like post_card.php. Its text was
 // reduced to plain text when it arrived, so only escaped text and our own
 // markup reach the page; the time and author link to it on its own server.
 $_r         = $reply + reply_actor_fields(null, $reply['actor_uri']);
@@ -14,9 +15,16 @@ $_rWhen     = $reply['published_at'] ?? $reply['created_at'];
 $_rLetter   = mb_strtoupper(mb_substr($_rName, 0, 1)) ?: '?';
 $_rAvatar   = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="%23606770"/><text x="50%" y="52%" font-size="20" font-family="system-ui,sans-serif" text-anchor="middle" dominant-baseline="middle" fill="white">' . rawurlencode($_rLetter) . '</text></svg>';
 $_rRel      = 'nofollow noopener noreferrer';
+$_rBoost    = $reply['boosted_by'] ?? null;
+$_rNote     = $_rBoost !== null ? 'This post’s text hasn’t been fetched.' : 'This reply’s text hasn’t been fetched yet.';
 ?>
+<?php if ($_rBoost !== null): ?>
+<article class="card post-card" id="boost-<?= h((string)$reply['id']) ?>" data-post-url="<?= h($_rUrl) ?>">
+  <p class="post-boosted-by"><span class="post-stat-icon post-stat-icon--boost" aria-hidden="true"></span> <?= h($_rBoost) ?> boosted</p>
+<?php else: ?>
 <article class="card post-card post-card--reply" id="reply-<?= h((string)$reply['id']) ?>"
          style="--thread-depth: 1" data-post-url="<?= h($_rUrl) ?>">
+<?php endif; ?>
   <div class="post-body">
     <?php // Not a link, as in post_card.php. ?>
     <img src="<?= h($_rAvatar) ?>" alt="" aria-hidden="true" class="post-avatar">
@@ -29,7 +37,7 @@ $_rRel      = 'nofollow noopener noreferrer';
       </div>
 
       <?php if ($reply['content_text'] === null): ?>
-      <p class="post-remote-note">This reply’s text hasn’t been fetched yet. <a href="<?= h($_rUrl) ?>" rel="<?= $_rRel ?>">Read it on <?= h($_rHost) ?></a></p>
+      <p class="post-remote-note"><?= $_rNote ?> <a href="<?= h($_rUrl) ?>" rel="<?= $_rRel ?>">Read it on <?= h($_rHost) ?></a></p>
       <?php else: ?>
         <?php if ($reply['summary'] !== ''): ?>
         <details class="cw-details">
