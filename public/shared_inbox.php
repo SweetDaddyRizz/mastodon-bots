@@ -6,6 +6,7 @@ require_once LIB_PATH . '/activity.php';
 require_once LIB_PATH . '/boosts.php';
 require_once LIB_PATH . '/deliver.php';
 require_once LIB_PATH . '/logger.php';
+require_once LIB_PATH . '/quotes.php';
 
 // Only accept POST
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -54,8 +55,9 @@ $cc  = (array)($activity['cc']  ?? []);
 $all = array_unique([...$to, ...$cc]);
 
 try {
-    // Find all local accounts that should receive this activity
-    $localAccounts = db_all("SELECT * FROM accounts", []);
+    // An answer to a quote request names the request, not always its bot, so it
+    // is handled once here. Otherwise find all accounts that should receive this.
+    $localAccounts = handle_quote_answer($activity, $actorUri, $body) ? [] : db_all("SELECT * FROM accounts", []);
 
     foreach ($localAccounts as $account) {
         // Skip blocked senders

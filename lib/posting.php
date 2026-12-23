@@ -8,6 +8,7 @@ require_once __DIR__ . '/autolink.php';
 require_once __DIR__ . '/http_sig.php';
 require_once __DIR__ . '/deliver.php';
 require_once __DIR__ . '/media_helper.php';
+require_once __DIR__ . '/quotes.php';
 
 /*
  * Creating, editing and deleting a bot's posts, shared by the admin form and
@@ -66,7 +67,9 @@ function create_post(array $account, array $input, ?callable $fetch = null): arr
     store_post_tags($postId, $parsed['hashtags'], $mentions);
 
     $post = db_get("SELECT * FROM posts WHERE id = ?", [$postId]);
+    $sentQuote = record_sent_quote($account, $post, $fetch);
     $note = build_note($post, $account, load_post_attachments($postId), load_post_tags($postId));
+    if ($sentQuote) request_quote_approval($account, $post, $note, $sentQuote);
     deliver_to_followers(build_create($note, $account), $account, mention_inboxes($mentions, $fetch));
 
     return ['id' => $postId, 'activity_id' => $activityId];
@@ -94,9 +97,11 @@ function edit_post(array $account, array $post, string $content, string $cw, ?ca
     store_post_tags((int)$post['id'], $parsed['hashtags'], $mentions);
 
     $updated = db_get("SELECT * FROM posts WHERE id = ?", [$post['id']]);
+    // Also asks for quotes posted before approval was requested, or unanswered.
+    $sentQuote = record_sent_quote($account, $updated, $fetch);
     $note    = build_note($updated, $account, load_post_attachments((int)$post['id']), load_post_tags((int)$post['id']));
-    deliver_to_followers(build_update($note, $account), $account,
-        [...mention_inboxes($mentions, $fetch), ...post_booster_inboxes((int)$post['id'])]);
+    if ($sentQuote) request_quote_approval($account, $updated, $note, $sentQuote);
+    deliver_to_followers(build_update($note, $account), $account, post_audience_inboxes($updated, $account, $fetch));
 }
 
 /**
@@ -106,9 +111,22 @@ function edit_post(array $account, array $post, string $content, string $cw, ?ca
 function delete_post(array $account, array $post, ?callable $fetch = null): void {
     $postId = (int)$post['id'];
     deliver_to_followers(build_delete($post['activity_id'], $account), $account,
-        [...post_mention_inboxes($postId, $account, $fetch), ...post_booster_inboxes($postId)]);
+        post_audience_inboxes($post, $account, $fetch));
     delete_post_media($postId, (int)$account['id']);
     db_run("UPDATE posts SET deleted_at = datetime('now') WHERE id = ?", [$postId]);
+}
+
+/**
+ * Everyone besides the bot's followers who got a stored post, for its later
+ * activities: people it mentions, followers of bots that boosted it, and the
+ * author it quotes.
+ */
+function post_audience_inboxes(array $post, array $account, ?callable $fetch = null): array {
+    return [
+        ...post_mention_inboxes((int)$post['id'], $account, $fetch),
+        ...post_booster_inboxes((int)$post['id']),
+        ...quoted_author_inboxes($post),
+    ];
 }
 
 /**

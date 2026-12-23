@@ -80,7 +80,7 @@ Deliveries to followers are queued and drained once a minute; add:
 
 No shell access? Point a web cron service at the **Web cron URL** shown in admin Settings (`/cron/queue?key=…`) once a minute instead — same work, and the key is secret.
 
-Runs may overlap — up to **Parallel delivery workers** (Settings, default 3) at a time, each taking the oldest queued deliveries first, so the queue stays FIFO and a slow batch never delays the next minute. Without the cron entry nothing reaches followers. Failed deliveries retry with backoff (1m, 5m, 30m, 2h, 6h) and are given up on after 24h — they stay replayable from the admin Logs page. Answers that can never succeed (4xx other than 401, 403, 408 and 429, e.g. 410 Gone) are not retried. Accepts and Rejects of follows and quote requests are queued too, so they get the same retries; other single-target activities (Follow, Undo, Block, relay operations) are sent immediately. Docker runs the drainer itself every `QUEUE_INTERVAL` seconds (default 5); no cron entry needed.
+Runs may overlap — up to **Parallel delivery workers** (Settings, default 3) at a time, each taking the oldest queued deliveries first, so the queue stays FIFO and a slow batch never delays the next minute. Without the cron entry nothing reaches followers. Failed deliveries retry with backoff (1m, 5m, 30m, 2h, 6h) and are given up on after 24h — they stay replayable from the admin Logs page. Answers that can never succeed (4xx other than 401, 403, 408 and 429, e.g. 410 Gone) are not retried. Accepts and Rejects of follows and quote requests, and the bots' own quote requests, are queued too, so they get the same retries; other single-target activities (Follow, Undo, Block, relay operations) are sent immediately. Docker runs the drainer itself every `QUEUE_INTERVAL` seconds (default 5); no cron entry needed.
 
 ### Replies from other servers
 
@@ -211,6 +211,11 @@ curl -u botname:botpassword \
      -H "Content-Type: application/json" \
      -d '{"content":"Thanks!","in_reply_to":"https://mastodon.social/@user/123"}'
 ```
+
+### Can a bot quote a post?
+> Yes. Pass the post's URL as `quote_url` in the API, or paste it into "Quote Post URI" in the admin. The page URL and the ActivityPub id both work.
+
+> Mastodon shows a quote only once the quoted author has approved it. Quotes of another bot on this instance are approved automatically. For a post on another server, the bot sends the author's server a quote request; when it is accepted, the bot sends its post again with the approval, and the quote appears. Until then, or if the author refuses or later withdraws approval, Mastodon hides the quoted post. Servers that don't support quote requests never answer. To ask again, edit the post, or save it unchanged. Approval is only requested for public and unlisted posts, because the request contains the bot's post.
 
 ### Can a bot boost a post?
 > Yes, any public or unlisted post, its own, another bot's on this instance, or one on any other server. Pass the post's URL to `/api/boost`, or paste it into "Boost a Post" on the bot's Post page in the admin. The page URL and the ActivityPub id both work.

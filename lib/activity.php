@@ -20,6 +20,7 @@ const AP_CONTEXT = [
         'movedTo'     => ['@id' => 'as:movedTo',     '@type' => '@id'],
         // FEP-044f quote posts (canonical) + compatibility aliases
         'quote'            => ['@id' => 'https://w3id.org/fep/044f#quote',   '@type' => '@id'],
+        'quoteAuthorization' => ['@id' => 'https://w3id.org/fep/044f#quoteAuthorization', '@type' => '@id'],
         'quoteUrl'         => ['@id' => 'as:quoteUrl',                        '@type' => '@id'],
         '_misskey_quote'   => 'https://misskey-hub.net/ns/#_misskey_quote',
         // FEP-044f / GoToSocial interaction policy
@@ -159,9 +160,20 @@ function build_note(array $post, array $account, array $attachments = [], array 
     }
 
     if (!empty($post['quote_url'])) {
-        $note['quote']          = $post['quote_url'];  // FEP-044f canonical
-        $note['quoteUrl']       = $post['quote_url'];  // Mastodon/GTS compat
-        $note['_misskey_quote'] = $post['quote_url'];  // Misskey compat
+        // Other servers match the quoted post by its id, not its web page.
+        $quoted   = find_local_post_by_url($post['quote_url']);
+        $sent     = $quoted ? null : db_get("SELECT quoted_id, stamp_url FROM sent_quotes WHERE post_id = ?", [$post['id']]);
+        $quoteUri = $quoted['activity_id'] ?? $sent['quoted_id'] ?? $post['quote_url'];
+        $note['quote']          = $quoteUri;  // FEP-044f canonical
+        $note['quoteUrl']       = $quoteUri;  // Mastodon/GTS compat
+        $note['_misskey_quote'] = $quoteUri;  // Misskey compat
+        // Without its author's approval Mastodon leaves a quote pending. A bot
+        // here approves quotes of its posts; other authors are asked (quotes.php).
+        if ($quoted !== null) {
+            $note['quoteAuthorization'] = local_quote_stamp_url($quoted, $post['activity_id']);
+        } elseif (!empty($sent['stamp_url'])) {
+            $note['quoteAuthorization'] = $sent['stamp_url'];
+        }
     }
 
     // AP tag array
@@ -207,6 +219,27 @@ function build_note(array $post, array $account, array $attachments = [], array 
     return $note;
 }
 
+/**
+ * URL of the QuoteAuthorization stamp (public/quote_authorization.php) that
+ * lets $quotingUri quote the local post $quoted. Created on first use, then
+ * always the same one, so posts published before stamps existed get theirs too.
+ */
+function local_quote_stamp_url(array $quoted, string $quotingUri): string {
+    $find = static fn(): ?array => db_get(
+        "SELECT stamp_uuid FROM quote_authorizations WHERE post_id = ? AND quoting_post_uri = ?",
+        [$quoted['id'], $quotingUri]
+    );
+    $stamp = $find();
+    if ($stamp === null) {
+        db_run(
+            "INSERT OR IGNORE INTO quote_authorizations (post_id, stamp_uuid, quoting_post_uri) VALUES (?, ?, ?)",
+            [$quoted['id'], generate_uuid(), $quotingUri]
+        );
+        $stamp = $find(); // reread: a parallel request may have inserted first
+    }
+    return $quoted['activity_id'] . '/quotes/' . $stamp['stamp_uuid'];
+}
+
 function build_create(array $note, array $account): array {
     return [
         '@context'  => AP_CONTEXT,
@@ -220,6 +253,7 @@ function build_create(array $note, array $account): array {
     ];
 }
 
+/** An edit goes to the same audience as the post, so a followers-only one stays so. */
 function build_update(array $note, array $account): array {
     return [
         '@context'  => AP_CONTEXT,
@@ -227,8 +261,8 @@ function build_update(array $note, array $account): array {
         'type'      => 'Update',
         'actor'     => actor_url($account['username']),
         'published' => ap_timestamp(),
-        'to'        => [AP_PUBLIC],
-        'cc'        => [followers_url($account['username'])],
+        'to'        => $note['to'],
+        'cc'        => $note['cc'],
         'object'    => $note,
     ];
 }
@@ -299,6 +333,20 @@ function build_accept_follow(array $account, array $followActivity): array {
         'type'     => 'Accept',
         'actor'    => actor_url($account['username']),
         'object'   => $followActivity['id'] ?? $followActivity,
+    ];
+}
+
+/** Ask a remote author to approve $note's quote of their post; $sentQuote is its sent_quotes row. */
+function build_quote_request(array $account, array $note, array $sentQuote): array {
+    unset($note['@context']);
+    return [
+        '@context'   => [...AP_CONTEXT, ['QuoteRequest' => 'https://w3id.org/fep/044f#QuoteRequest']],
+        'id'         => $sentQuote['activity_id'],
+        'type'       => 'QuoteRequest',
+        'actor'      => actor_url($account['username']),
+        'to'         => [$sentQuote['author_uri']],
+        'object'     => $sentQuote['quoted_id'],
+        'instrument' => $note,
     ];
 }
 

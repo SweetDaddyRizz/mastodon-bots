@@ -6,6 +6,7 @@ require_once LIB_PATH . '/activity.php';
 require_once LIB_PATH . '/boosts.php';
 require_once LIB_PATH . '/deliver.php';
 require_once LIB_PATH . '/logger.php';
+require_once LIB_PATH . '/quotes.php';
 
 // Only accept POST
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -67,8 +68,8 @@ try {
         exit;
     }
 
-    // Route activity types
-    match ($activity['type']) {
+    // Route activity types; answers to our quote requests are not about follows
+    if (!handle_quote_answer($activity, $actorUri, $body)) match ($activity['type']) {
         'Follow'   => handle_follow($account, $actor, $activity, $body, $actorUri),
         'Accept'   => handle_accept_activity($account, $actor, $activity, $body, $actorUri),
         'Reject'   => handle_reject_activity($account, $actor, $activity, $body, $actorUri),
