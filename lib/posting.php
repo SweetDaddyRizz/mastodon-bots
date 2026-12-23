@@ -113,7 +113,8 @@ function edit_post(array $account, array $post, string $content, string $cw, ?ca
  */
 function delete_post(array $account, array $post, ?callable $fetch = null): void {
     $postId = (int)$post['id'];
-    deliver_to_followers(build_delete($post['activity_id'], $account), $account,
+    $mentioned = array_column(load_post_tags($postId)['mentions'], 'actor_uri');
+    deliver_to_followers(build_delete($post, $account, $mentioned), $account,
         post_audience_inboxes($post, $account, $fetch));
     delete_post_media($postId, (int)$account['id']);
     db_run("UPDATE posts SET deleted_at = datetime('now') WHERE id = ?", [$postId]);

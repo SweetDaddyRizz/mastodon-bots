@@ -102,6 +102,36 @@ $note    = $creates['https://remote.example/inbox']['object'] ?? [];
 check('followers-only reply still reaches the author', isset($creates['https://remote.example/inbox']));
 check('but is not public', !in_array(AP_PUBLIC, array_merge($note['to'] ?? [], $note['cc'] ?? []), true));
 
+test_group('a direct message goes only to the person it is for');
+$aliceOnly = ['https://remote.example/inbox'];
+db_run("DELETE FROM delivery_queue");
+$dm    = create_post($bot, ['content' => 'Between us', 'visibility' => 'direct', 'in_reply_to' => $aliceNote], $fetch);
+$dmRow = static fn(): array => db_get("SELECT * FROM posts WHERE id = ?", [$dm['id']]);
+check_same('not to followers', $aliceOnly, array_keys(queued('Create')));
+edit_post($bot, $dmRow(), 'Between us, edited', '', $fetch);
+check_same('nor its edits', $aliceOnly, array_keys(queued('Update')));
+delete_post($bot, $dmRow(), $fetch);
+$deletes = queued('Delete');
+check_same('nor its deletion', $aliceOnly, array_keys($deletes));
+check_same('which is addressed to them alone', [[$alice], []], [$deletes[$aliceOnly[0]]['to'] ?? null, $deletes[$aliceOnly[0]]['cc'] ?? null]);
+db_run("DELETE FROM delivery_queue");
+create_post($bot, ['content' => 'Note to self', 'visibility' => 'direct'], $fetch);
+check_same('one that mentions no one is sent nowhere', [], queued('Create'));
+delete_post($bot, db_get("SELECT * FROM posts WHERE id = ?", [$private['id']]), $fetch);
+$deletes = queued('Delete');
+check_same('a followers-only deletion still reaches followers and the author',
+    ['https://fan.example/inbox', 'https://remote.example/inbox'], array_keys($deletes));
+check('but is not public', $deletes !== [] && !ap_is_public(reset($deletes)));
+
+test_group('activities for all followers still reach them');
+db_run("DELETE FROM delivery_queue");
+deliver_to_followers(build_move($bot, 'https://new.example/users/b'), $bot);
+check('a Move, which names no audience', isset(queued('Move')['https://fan.example/inbox']));
+deliver_to_followers(build_actor_update($bot), $bot);
+check('a profile update', isset(queued('Update')['https://fan.example/inbox']));
+create_post($bot, ['content' => 'Quietly', 'visibility' => 'unlisted'], $fetch);
+check('an unlisted post', isset(queued('Create')['https://fan.example/inbox']));
+
 test_group('edits and deletion reach the author too');
 db_run("DELETE FROM delivery_queue");
 $row = db_get("SELECT * FROM posts WHERE id = ?", [$reply['id']]);

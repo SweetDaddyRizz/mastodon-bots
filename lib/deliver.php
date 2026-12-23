@@ -11,10 +11,20 @@ require_once __DIR__ . '/inbox_health.php';
 /**
  * Deliver an activity to all accepted followers of a local account.
  * Also accepts extra inbox URLs (e.g. for DMs or explicit targets).
+ *
+ * Followers are left out when the activity names an audience that includes
+ * neither them nor the public: a direct message goes to the extra inboxes only.
  */
 function deliver_to_followers(array $activity, array $account, array $extraInboxes = []): void
 {
-    $followers = db_all(
+    $audience = [...(array)($activity['to'] ?? []), ...(array)($activity['cc'] ?? [])];
+    $isPublic = in_array(AP_PUBLIC, $audience, true);
+    // A Move names no audience at all; it is for every follower.
+    $toFollowers = $isPublic
+        || in_array(followers_url($account['username']), $audience, true)
+        || (!isset($activity['to']) && !isset($activity['cc']));
+
+    $followers = !$toFollowers ? [] : db_all(
         "SELECT follower_inbox, shared_inbox FROM followers
          WHERE account_id = ? AND accepted = 1",
         [$account['id']]
@@ -33,9 +43,7 @@ function deliver_to_followers(array $activity, array $account, array $extraInbox
     }
 
     // Include active relay inboxes for public activities
-    $to = (array)($activity['to'] ?? []);
-    $cc = (array)($activity['cc'] ?? []);
-    if (in_array(AP_PUBLIC, array_merge($to, $cc), true)) {
+    if ($isPublic) {
         require_once __DIR__ . '/relay.php';
         foreach (get_relay_inboxes() as $relayInbox) {
             $inboxes[$relayInbox] = true;

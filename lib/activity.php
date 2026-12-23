@@ -288,13 +288,17 @@ function build_actor_update(array $account): array {
     ];
 }
 
-function build_delete(string $postActivityId, array $account): array {
+/** $post is its row and $mentionedUris the people it mentions: the same audience it had. */
+function build_delete(array $post, array $account, array $mentionedUris = []): array {
+    $postActivityId = $post['activity_id'];
+    $addr = visibility_to_addressees($post['visibility'], $account['username'], $mentionedUris);
     return [
         '@context' => AP_CONTEXT,
         'id'       => $postActivityId . '/delete',
         'type'     => 'Delete',
         'actor'    => actor_url($account['username']),
-        'to'       => [AP_PUBLIC],
+        'to'       => $addr['to'],
+        'cc'       => $addr['cc'],
         'object'   => [
             'id'   => $postActivityId,
             'type' => 'Tombstone',
