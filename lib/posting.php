@@ -70,6 +70,9 @@ function create_post(array $account, array $input, ?callable $fetch = null): arr
     $sentQuote = record_sent_quote($account, $post, $fetch);
     $note = build_note($post, $account, load_post_attachments($postId), load_post_tags($postId));
     if ($sentQuote) request_quote_approval($account, $post, $note, $sentQuote);
+    if ($post['quote_url'] !== '' && local_activity_id_from_url($post['quote_url']) === null && empty($sentQuote['author_inbox'])) {
+        db_run("INSERT OR IGNORE INTO quote_repairs (post_id, next_attempt_at) VALUES (?, datetime('now', '+1 minute'))", [$postId]);
+    }
     deliver_to_followers(build_create($note, $account), $account, mention_inboxes($mentions, $fetch));
 
     return ['id' => $postId, 'activity_id' => $activityId];

@@ -165,6 +165,52 @@ check_same('nor its edits', ['https://fan.example/inbox'], array_keys($updates))
 $update = $updates['https://fan.example/inbox'] ?? [];
 check('whose activity is not public either', $update !== [] && !ap_is_public($update) && !ap_is_public($update['object']));
 
+test_group('old and failed quotes are repaired without saving them');
+db_run("DELETE FROM quote_repairs");
+$repairs = static fn(): array => array_column(db_all("SELECT post_id FROM quote_repairs ORDER BY post_id"), 'post_id');
+$due     = static fn() => db_run("UPDATE quote_repairs SET next_attempt_at = datetime('now')");
+$oldLocal  = create_post($weatherdot, ['content' => 'old', 'quote_url' => $page], $fetch)['id'];
+$oldRemote = $ask()['id'];
+$oldDm     = $ask('direct')['id'];
+check_same('a quote that worked needs no repair', [], $repairs());
+db_run("DELETE FROM sent_quotes WHERE post_id = ?", [$oldRemote]);
+db_run("UPDATE posts SET quote_url = '' WHERE id NOT IN (?, ?, ?)", [$oldLocal, $oldRemote, $oldDm]);
+db_run("DELETE FROM delivery_queue");
+db()->exec(file_get_contents(project_root() . '/migrations/0020_quote_repairs.sql'));
+check_same('the upgrade lists old quotes, but not DMs', [$oldLocal, $oldRemote], $repairs());
+check_same('both tried', 2, repair_quotes($fetch));
+$asked = db_all("SELECT inbox FROM delivery_queue WHERE activity_type = 'QuoteRequest'");
+check_same('the remote author is asked', [$aliceIn], array_column($asked, 'inbox'));
+$object = take_queued('Update')['https://fan.example/inbox']['object'] ?? [];
+check('the local quote goes out with its stamp, not as an edit', isset($object['quoteAuthorization']) && !isset($object['updated']));
+check_same('nothing left to repair', [], $repairs());
+check_same('and nothing sent twice', [0, []], [repair_quotes($fetch), take_queued('Update')]);
+
+$down = create_post($weatherdot, ['content' => 'x', 'quote_url' => 'https://remote.example/@alice/9'], $noFetch)['id'];
+check_same('a failed lookup is listed', [$down], $repairs());
+check_same('but not retried at once', 0, repair_quotes($noFetch));
+$due();
+repair_quotes($noFetch);
+check_same('still down: kept for later', [[$down], 0], [$repairs(), repair_quotes($noFetch)]);
+$due();
+db_run("DELETE FROM delivery_queue");
+repair_quotes($fetch);
+check_same('back up: the author is asked', [[], [$aliceIn]], [$repairs(), array_keys(take_queued('QuoteRequest'))]);
+create_post($weatherdot, ['content' => 'x', 'quote_url' => 'https://gone.example/1'], $noFetch);
+for ($i = 0; $i < 6; $i++) { $due(); repair_quotes($noFetch); }
+check_same('given up on in the end', [], $repairs());
+// An author whose post was found but whose inbox was not.
+$noInbox = static fn(string $uri): ?array => $uri === $alice ? null : $fetch($uri);
+$half = create_post($weatherdot, ['content' => 'x', 'quote_url' => 'https://remote.example/@alice/9'], $noInbox)['id'];
+check_same('a missing inbox is listed too', [$half], $repairs());
+$due();
+db_run("DELETE FROM delivery_queue");
+repair_quotes($fetch);
+check_same('and found later', [$aliceIn], array_keys(take_queued('QuoteRequest')));
+foreach (['bin/queue.php', 'public/cron.php'] as $runner) {
+    check("{$runner} repairs before it drains", (bool)preg_match('/repair_quotes\(\);\s+\$stats = drain_delivery_queue\(\)/', (string)file_get_contents(project_root() . '/' . $runner)));
+}
+
 test_group('both inboxes handle the answer');
 foreach (['public/inbox.php' => ['username' => 'weatherdot'], 'public/shared_inbox.php' => []] as $script => $get) {
     $q4  = $ask();

@@ -30,7 +30,14 @@ function record_sent_quote(array $account, array $post, callable $fetch): ?array
     if ($url === '' || local_activity_id_from_url($url) !== null) return null;
 
     $row = db_get("SELECT * FROM sent_quotes WHERE post_id = ?", [$post['id']]);
-    if ($row) return $row;
+    if ($row) {
+        // The author's server may have been down when their inbox was looked up.
+        if ($row['author_inbox'] === '') {
+            $row['author_inbox'] = mention_inboxes([$row['author_uri'] => true], $fetch)[0] ?? '';
+            db_run("UPDATE sent_quotes SET author_inbox = ? WHERE post_id = ?", [$row['author_inbox'], $post['id']]);
+        }
+        return $row;
+    }
 
     $target = resolve_remote_post($url, $fetch);
     if ($target === null) return null;
@@ -57,6 +64,68 @@ function request_quote_approval(array $account, array $post, array $note, array 
 
     $body = json_encode(build_quote_request($account, $note, $sentQuote), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     if ($body !== false) queue_delivery($sentQuote['author_inbox'], $body, $account, 'QuoteRequest');
+}
+
+/** Minutes until each retry of a quote whose post or author can't be looked up. */
+const QUOTE_REPAIR_BACKOFF_MINUTES = [5, 30, 120, 360, 1440];
+
+/** Quotes repaired per run; each may wait on a slow remote server. */
+const QUOTE_REPAIR_BATCH = 3;
+
+/**
+ * Put right the quotes listed in quote_repairs. The queue runner calls this
+ * before each drain, so old quotes get fixed without anyone saving them again.
+ *
+ * A quote of a local post is sent out again with its stamp, not marked as
+ * edited. The author of a remote one is asked, and followers hear once they
+ * answer. Returns how many were tried. Never throws: deliveries must go on.
+ */
+function repair_quotes(?callable $fetch = null): int {
+    $tried = 0;
+    try {
+        $due = db_all(
+            "SELECT * FROM quote_repairs WHERE next_attempt_at <= datetime('now') ORDER BY next_attempt_at, post_id LIMIT ?",
+            [QUOTE_REPAIR_BATCH]
+        );
+        foreach ($due as $repair) {
+            // Schedule the retry first: it claims the row from parallel runs,
+            // and a quote that crashes the run is not tried forever.
+            $wait    = QUOTE_REPAIR_BACKOFF_MINUTES[(int)$repair['attempts']] ?? null;
+            $claimed = db_run(
+                "UPDATE quote_repairs SET attempts = attempts + 1, next_attempt_at = datetime('now', ?)
+                 WHERE post_id = ? AND attempts = ?",
+                ['+' . ($wait ?? 1440) . ' minutes', $repair['post_id'], $repair['attempts']]
+            )->rowCount();
+            if ($claimed === 0) continue;
+
+            $tried++;
+            if (repair_quote((int)$repair['post_id'], $fetch) || $wait === null) {
+                db_run("DELETE FROM quote_repairs WHERE post_id = ?", [$repair['post_id']]);
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('quote repair failed: ' . $e->getMessage());
+    }
+    return $tried;
+}
+
+/** Repair one quote. Returns false when it should be tried again later. */
+function repair_quote(int $postId, ?callable $fetch = null): bool {
+    $post = db_get("SELECT * FROM posts WHERE id = ? AND deleted_at IS NULL AND quote_url != ''", [$postId]);
+    if (!$post) return true;
+    $account = get_account_by_id((int)$post['account_id']);
+
+    $local = local_activity_id_from_url($post['quote_url']) !== null;
+    $sent  = $local ? null : record_sent_quote($account, $post, $fetch ?? remote_fetcher($account));
+    if (!$local && ($sent === null || $sent['author_inbox'] === '')) return false;
+
+    $note = build_note($post, $account, load_post_attachments($postId), load_post_tags($postId));
+    if ($sent) {
+        request_quote_approval($account, $post, $note, $sent);
+    } elseif (isset($note['quoteAuthorization'])) {
+        deliver_to_followers(build_update($note, $account), $account, post_audience_inboxes($post, $account, $fetch));
+    }
+    return true;
 }
 
 /**

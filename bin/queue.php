@@ -27,6 +27,7 @@ if (PHP_SAPI !== 'cli') {
 
 define('BASE_PATH', dirname(__DIR__));
 require_once BASE_PATH . '/lib/deliver.php';
+require_once BASE_PATH . '/lib/quotes.php';
 
 // Every worker slot busy means the queue is already being drained as fast as
 // the configured concurrency allows.
@@ -36,6 +37,7 @@ if ($lock === null) {
 }
 
 try {
+    repair_quotes();
     $stats = drain_delivery_queue();
 } catch (Throwable $e) {
     fwrite(STDERR, 'queue: ' . $e->getMessage() . "\n");

@@ -13,6 +13,7 @@ declare(strict_types=1);
  */
 
 require_once LIB_PATH . '/deliver.php';
+require_once LIB_PATH . '/quotes.php';
 
 header('Content-Type: text/plain; charset=utf-8');
 header('Cache-Control: no-store');
@@ -34,6 +35,7 @@ if ($lock === null) {
     return;
 }
 
+repair_quotes();
 $stats = drain_delivery_queue();
 
 flock($lock, LOCK_UN);
