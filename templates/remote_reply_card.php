@@ -40,10 +40,10 @@ $_rNote     = $_rBoost !== null ? 'This post’s text hasn’t been fetched.' : 
       <p class="post-remote-note"><?= $_rNote ?> <a href="<?= h($_rUrl) ?>" rel="<?= $_rRel ?>">Read it on <?= h($_rHost) ?></a></p>
       <?php else: ?>
         <?php if ($reply['summary'] !== ''): ?>
+        <?php // As in post_card.php. ?>
+        <p class="cw-text"><span aria-hidden="true">⚠️</span> <span lang="<?= h($_rLang) ?>"><?= h($reply['summary']) ?></span></p>
         <details class="cw-details">
-          <summary class="cw-summary">
-            <span aria-hidden="true">⚠️</span> <span lang="<?= h($_rLang) ?>"><?= h($reply['summary']) ?></span>
-          </summary>
+          <summary class="btn btn-secondary btn-sm">Show post</summary>
         <?php endif; ?>
         <div class="post-content-body" lang="<?= h($_rLang) ?>"><?= remote_text_to_html($reply['content_text']) ?></div>
         <?php if ($reply['summary'] !== ''): ?>

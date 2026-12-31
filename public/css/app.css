@@ -102,7 +102,7 @@ nav a,
 .post-reply-indicator,
 .post-quote-box,
 .post-content-body,
-.cw-summary {
+.cw-text {
     overflow-wrap: anywhere
 }
 .container {
@@ -413,8 +413,11 @@ a:has(.profile-avatar):hover .profile-avatar {
     color: var(--text-muted)
 }
 .profile-counts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 0.75rem;
+    list-style: none;
     margin-left: auto;
-    text-align: right;
     font-size: .85rem;
     color: var(--text-muted)
 }
@@ -550,11 +553,11 @@ a.post-byline:hover .post-author {
 .media-img {
     height: auto
 }
+.cw-text,
 .cw-details {
     margin-top: 0.5rem
 }
-.cw-summary {
-    cursor: pointer;
+.cw-text {
     color: var(--warning);
     font-weight: 500
 }
@@ -762,7 +765,6 @@ a.post-byline:hover .post-author {
     /* On its own line under the name, the counts read better on the left. */
     .profile-counts {
         margin-left: 0;
-        text-align: left;
         width: 100%
     }
     .empty-state {

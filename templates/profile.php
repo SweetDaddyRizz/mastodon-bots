@@ -68,15 +68,18 @@ require BASE_PATH . '/templates/layout.php';
       <p class="profile-username">@<?= h($account['username']) ?>@<?= h(get_domain()) ?></p>
     </div>
 
-    <div class="profile-counts">
+    <?php // Each count is one piece of text: markup around the number makes
+          // VoiceOver stop on the number and its word separately. ?>
+    <ul class="profile-counts">
       <?php
         $followerCount = (int)(db_get("SELECT COUNT(*) as c FROM followers WHERE account_id = ? AND accepted = 1", [$account['id']])['c'] ?? 0);
         $followingCount = (int)(db_get("SELECT COUNT(*) as c FROM following WHERE account_id = ?", [$account['id']])['c'] ?? 0);
         $postCount = (int)(db_get("SELECT COUNT(*) as c FROM posts WHERE account_id = ? AND deleted_at IS NULL AND visibility IN ('public','unlisted')", [$account['id']])['c'] ?? 0);
       ?>
-      <div><strong><?= $postCount ?></strong> posts</div>
-      <div><strong><?= $followerCount ?></strong> followers · <strong><?= $followingCount ?></strong> following</div>
-    </div>
+      <li><?= $postCount . ($postCount === 1 ? ' post' : ' posts') ?></li>
+      <li><?= $followerCount . ($followerCount === 1 ? ' follower' : ' followers') ?></li>
+      <li><?= $followingCount . ' following' ?></li>
+    </ul>
   </div>
 
   <?php if (!empty($account['bio'])): ?>

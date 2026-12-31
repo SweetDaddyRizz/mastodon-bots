@@ -217,7 +217,7 @@ $remoteCard = card($profile, 'boost-' . $boost['id']);
 check('a remote boost is a card too', $remoteCard !== '', $profile);
 check('with its text escaped and its language', str_contains($remoteCard, '<div class="post-content-body" lang="de"><p>Hello xworld</p>')
     && !str_contains($remoteCard, '<script'));
-check('behind its content warning', (bool) preg_match('#<details class="cw-details">.*cw here.*Hello xworld.*</details>#s', $remoteCard));
+check('behind its content warning', (bool) preg_match('#<p class="cw-text">.*cw here.*</p>\s*<details class="cw-details">.*Hello xworld.*</details>#s', $remoteCard));
 check('its author linking to their server', str_contains($remoteCard,
     '<a href="https://remote.example/@alice" rel="nofollow noopener noreferrer" class="post-byline"><span class="post-author">Alice</span> <span class="post-handle">@alice@remote.example</span></a>'));
 check('not styled as a reply', !str_contains($remoteCard, 'post-card--reply') && str_contains($remoteCard, 'Decoder Bot boosted</p>'));
