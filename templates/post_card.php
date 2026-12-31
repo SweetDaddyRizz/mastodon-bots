@@ -69,12 +69,11 @@ $avatar = !empty($post['avatar_path'])
       <?php endif; ?>
 
       <?php // A content warning hides everything sensitive: text, quote and media.
-            // The warning is plain text, not the summary: VoiceOver can skip a
-            // summary. posts.js turns the details into a button for the same reason. ?>
+            // posts.js turns this into a button named by the warning. Only text
+            // goes inside: VoiceOver skipped it when it was split into elements. ?>
       <?php if ($_hasCw): ?>
-      <p class="cw-text"><span aria-hidden="true">⚠️</span> <span lang="<?= h($_lang) ?>"><?= h($post['content_warning']) ?></span></p>
       <details class="cw-details">
-        <summary class="btn btn-secondary btn-sm">Show post</summary>
+        <summary class="cw-button" lang="<?= h($_lang) ?>"><?= h($post['content_warning']) ?></summary>
       <?php endif; ?>
 
       <div class="post-content-body" lang="<?= h($_lang) ?>"><?= $post['content_html'] ?></div>

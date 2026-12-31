@@ -41,9 +41,8 @@ $_rNote     = $_rBoost !== null ? 'This post’s text hasn’t been fetched.' : 
       <?php else: ?>
         <?php if ($reply['summary'] !== ''): ?>
         <?php // As in post_card.php. ?>
-        <p class="cw-text"><span aria-hidden="true">⚠️</span> <span lang="<?= h($_rLang) ?>"><?= h($reply['summary']) ?></span></p>
         <details class="cw-details">
-          <summary class="btn btn-secondary btn-sm">Show post</summary>
+          <summary class="cw-button" lang="<?= h($_rLang) ?>"><?= h($reply['summary']) ?></summary>
         <?php endif; ?>
         <div class="post-content-body" lang="<?= h($_rLang) ?>"><?= remote_text_to_html($reply['content_text']) ?></div>
         <?php if ($reply['summary'] !== ''): ?>

@@ -37,6 +37,7 @@
     var body = document.createElement('div');
     button.type = 'button';
     button.className = summary.className;
+    button.lang = summary.lang;
 
     function show(shown) {
       body.hidden = !shown;

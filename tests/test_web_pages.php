@@ -82,7 +82,7 @@ $cwCard = substr($cwCard, 0, (int) strpos($cwCard, '</article>'));
 $details = substr($cwCard, (int) strpos($cwCard, '<details'), (int) strpos($cwCard, '</details>') - (int) strpos($cwCard, '<details'));
 check('image is inside the collapsed block', str_contains($details, 'uploads/media/a.jpg'), $cwCard);
 check('text is inside it', str_contains($details, '<p>post 30</p>'));
-check('the warning is plain text before it', strpos($cwCard, 'spiders') < strpos($cwCard, '<details') && !str_contains($details, 'spiders'));
+check('the warning alone names the control that opens it', str_contains($details, '<summary class="cw-button" lang="en">spiders</summary>'));
 check('image has its size and loads lazily', str_contains($cwCard, 'width="800" height="600"') && str_contains($cwCard, 'loading="lazy"'));
 check('visible caption is not read twice', str_contains($cwCard, 'class="media-caption" aria-hidden="true"'));
 
@@ -106,7 +106,6 @@ check_same('a bad cursor shows the first page', post_numbers($profile), post_num
 
 test_group('accessibility markup');
 check('Spanish post marked as Spanish', str_contains($profile, '<div class="post-content-body" lang="es"><p>post 29</p>'));
-check('CW text marked with the post language', str_contains($cwCard, '<span lang="en">spiders</span>'));
 check('post avatar is decorative', !str_contains($profile, 'alt="Decoder Bot"') && str_contains($profile, 'class="post-avatar"'));
 check('times are machine-readable', str_contains($profile, '<time datetime="2026-12-09T00:30:00Z">'));
 
@@ -161,7 +160,7 @@ check('marked with its language', str_contains($thread, '<div class="post-conten
 check('author name as text, handle, profile link', str_contains($thread,
     '<a href="https://remote.example/@alice" rel="nofollow noopener noreferrer" class="post-byline"><span class="post-author">Alice A.</span> <span class="post-handle">@alice@remote.example</span></a>'));
 check('the card opens the reply on its server', str_contains($thread, 'data-post-url="https://remote.example/@alice/1"'));
-check('content warning hides it', (bool) preg_match('#<p class="cw-text">.*spoilers.*</p>\s*<details class="cw-details">.*later one.*</details>#s', $thread));
+check('content warning hides it', (bool) preg_match('#<details class="cw-details">.*spoilers.*</summary>.*later one.*</details>#s', $thread));
 check('attachments pointed to', str_contains($thread, 'Has an attachment'));
 // iOS VoiceOver still lands on links hidden with aria-hidden.
 check('no link is hidden from screen readers', !preg_match('#<a [^>]*aria-hidden#', $thread . $status . $profile));
