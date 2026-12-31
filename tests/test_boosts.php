@@ -202,7 +202,7 @@ check('saying who boosted it, before the author', str_contains($localCard, 'Deco
 check('the boost icon is decoration', str_contains($localCard, '<span class="post-stat-icon post-stat-icon--boost" aria-hidden="true"></span> Decoder Bot boosted'));
 check('another bot\'s name links to its profile', str_contains($localCard, '<a href="https://bot.example/@other" class="post-byline">'));
 check('and the card opens its post', str_contains($localCard, 'data-post-url="https://bot.example/@other/1"'));
-check('the post counts the boost', str_contains($localCard, '1<span class="visually-hidden"> boost</span>'));
+check('the post counts the boost', str_contains($localCard, '</span> 1 boost</li>'));
 check('the bot\'s own posts still leave its name unlinked', str_contains(card($profile, 'post-' . (int) db_get("SELECT id FROM posts WHERE content_raw = 'post 25'")['id']), '<span class="post-byline">'));
 check('in timeline order', strpos($profile, '<p>post 20</p>') < strpos($profile, '<p>neighbour post</p>')
     && strpos($profile, '<p>neighbour post</p>') < strpos($profile, '<p>post 19</p>'));

@@ -89,8 +89,9 @@ check('replies left out', !str_contains($profile, 'first reply') && !str_contain
 $withReplies = render_page($dir, 'public/actor.php', ['_route' => 'profile', 'username' => 'decoder', 'with_replies' => '1'], '/@decoder?with_replies=1');
 check('Posts and replies lists them', str_contains($withReplies, 'first reply') && str_contains($withReplies, 'remote reply'));
 check('local parent linked by name', str_contains($withReplies, 'Reply to <a href="https://bot.example/@decoder/1">@decoder</a>'));
-check('counts are labelled in words', str_contains($profile, '<span class="visually-hidden"> replies</span>')
-    && str_contains($profile, 'title="0 likes"') && str_contains($profile, '<span class="visually-hidden"> quotes</span>'));
+// VoiceOver stops on the number and its word separately when markup splits them.
+check('counts and their words are one piece of text', (bool) preg_match('#</span> \d+ replies</li>#', $profile)
+    && str_contains($profile, '</span> 0 likes</li>') && str_contains($profile, '</span> 0 quotes</li>'));
 check('icons hidden from screen readers', !preg_match('/>\s*(❤️|🔁|💬|↩️?)/u', preg_replace('#<span aria-hidden="true">[^<]*</span>#u', '', $withReplies)));
 check('followers-only reply still hidden', !str_contains($withReplies, 'secret reply'));
 
@@ -117,8 +118,8 @@ $focus = substr($page, (int) strpos($page, 'post-card--focus'));
 check('its date comes before its text', strpos($focus, '<time') !== false
     && strpos($focus, '<time') < strpos($focus, '<p>first reply</p>'));
 check('only the opened post is marked as such', substr_count($page, 'post-card--focus') === 1);
-check('its counts are spelled out', str_contains($page, '<span class="post-stat-word"> replies</span>'));
-check('the others keep them for screen readers', str_contains($page, '<span class="visually-hidden"> replies</span>'));
+check('every count is spelled out as one piece of text', substr_count($page, '<li class="post-stat">') > 0
+    && preg_match_all('#<li class="post-stat"><span [^>]*></span> \d+ [a-z]+</li>#', $page) === substr_count($page, '<li class="post-stat">'));
 check('its full date is shown', str_contains($page, 'December 9, 2026'));
 check('its address is offered for remote replies', str_contains($page, 'value="https://bot.example/@decoder/2" readonly'));
 check('the thread script is loaded', str_contains($page, '/public/js/status.js'));

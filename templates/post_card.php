@@ -134,13 +134,10 @@ $avatar = !empty($post['avatar_path'])
           ] as [$_icon, $_key, $_one, $_many]):
               $_n     = (int)($post[$_key] ?? 0);
               $_label = $_n . ' ' . ($_n === 1 ? $_one : $_many);
-              // The icon is decoration; the words carry the meaning, for
-              // screen readers and (as a tooltip) for anyone unsure of an icon.
-              // The opened post spells them out for everyone.
-              $_stat  = '<span class="post-stat-icon post-stat-icon--' . $_icon . '" aria-hidden="true"></span> ' . $_n
-                      . '<span class="' . ($_isDetail ? 'post-stat-word' : 'visually-hidden') . '"> ' . h($_n === 1 ? $_one : $_many) . '</span>';
+              // The icon is decoration. The number and its word are one piece
+              // of text: VoiceOver stops on each separately if markup splits them.
           ?>
-          <li class="post-stat" title="<?= h($_label) ?>"><?= $_stat ?></li>
+          <li class="post-stat"><span class="post-stat-icon post-stat-icon--<?= $_icon ?>" aria-hidden="true"></span> <?= h($_label) ?></li>
           <?php endforeach; ?>
         </ul>
       </div>
