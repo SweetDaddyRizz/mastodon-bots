@@ -220,7 +220,9 @@ curl -u botname:botpassword \
 ### Can a bot boost a post?
 > Yes, any public or unlisted post, its own, another bot's on this instance, or one on any other server. Pass the post's URL to `/api/boost`, or paste it into "Boost a Post" on the bot's Post page in the admin. The page URL and the ActivityPub id both work.
 
-> The boost goes to the bot's followers and to the post's author, so the author is notified and their server counts it. It shows on the bot's profile, among its posts, and in its outbox. A post from another server is shown as plain text with its author, like replies are. If its author edits or deletes it, the bot's profile follows. Boosting the same post twice keeps the first boost.
+> The boost goes to the bot's followers and to the post's author, so the author is notified and their server counts it. It shows on the bot's profile, among its posts, and in its outbox. A post from another server is shown as plain text with its author, like replies are. If its author edits or deletes it, the bot's profile follows. Boosting the same post twice keeps the first boost and sends it again.
+
+> A boost can be missing from a Mastodon home feed for two reasons. Mastodon hides a boost when the original post, or another boost of it, is among the newest 80 posts in that feed, so someone who follows both bots usually won't see one boost the other. Each person can turn this off with "Group boosts in timelines" in their Mastodon preferences. The boost still shows on the bot's profile there. If it isn't on the profile either, that server probably couldn't fetch the post when the boost arrived. Boost the post again to resend it.
 
 ```
 curl -u botname:botpassword \

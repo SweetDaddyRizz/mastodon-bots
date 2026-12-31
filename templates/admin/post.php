@@ -152,7 +152,7 @@ require BASE_PATH . '/templates/admin/layout.php';
       <label for="boost-url">Post address</label>
       <input type="url" id="boost-url" name="boost_url" required placeholder="https://mastodon.social/@user/123"
              aria-describedby="boost-url-hint" value="<?= h(!empty($boostError) ? (string)($_POST['boost_url'] ?? '') : '') ?>">
-      <small class="form-hint" id="boost-url-hint">The post's page or its ActivityPub id, on this instance or any other. Public and unlisted posts only. The boost goes to this bot's followers and the post's author, and shows on the bot's profile.</small>
+      <small class="form-hint" id="boost-url-hint">The post's page or its ActivityPub id, on this instance or any other. Public and unlisted posts only. The boost goes to this bot's followers and the post's author, and shows on the bot's profile. Boosting a post again resends the boost to servers that missed it.</small>
     </div>
     <button type="submit" class="btn btn-primary">Boost</button>
   </form>

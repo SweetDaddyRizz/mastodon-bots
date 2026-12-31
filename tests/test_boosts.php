@@ -83,9 +83,17 @@ check_same('public, cc followers and author', [[AP_PUBLIC], [followers_url('deco
 check_same('its id is the stored one', $boost['activity_id'], $a['id'] ?? null);
 
 db_run("DELETE FROM delivery_queue");
+db_run("UPDATE sent_boosts SET created_at = '2026-01-01 00:00:00' WHERE id = ?", [$boost['id']]);
 $again = boost_post($bot, $aliceNote, $fetch);
+db_run("UPDATE sent_boosts SET created_at = ? WHERE id = ?", [$boost['created_at'], $boost['id']]);
 check_same('boosting twice keeps the first boost', $boost['id'], $again['id']);
-check_same('and sends nothing', [], queued('Announce'));
+$repeats = queued('Announce');
+check_same('and sends it again, to followers and the author', ['https://fan.example/inbox', 'https://remote.example/inbox'], array_keys($repeats));
+$a = $repeats['https://fan.example/inbox'] ?? [];
+check_same('with the same id, so servers that have it ignore it', $boost['activity_id'], $a['id'] ?? null);
+check('dated now, so Mastodon still puts it in home feeds', abs(time() - strtotime($a['published'] ?? '2000-01-01')) < 60);
+check_same('and is counted once', 1, (int) db_get("SELECT COUNT(*) AS c FROM sent_boosts WHERE object_id = ?", [$aliceNote])['c']);
+db_run("DELETE FROM delivery_queue");
 
 test_group('what cannot be boosted');
 check_same('a followers-only post', 'Only public and unlisted posts can be boosted.',

@@ -24,7 +24,12 @@ const BOOSTABLE_TYPES = ['Note', 'Article', 'Question', 'Page', 'Image', 'Video'
 
 /**
  * Boost the post at $url (its id or web page) as $account. Boosting a post
- * twice keeps the first boost. Returns the sent_boosts row.
+ * twice keeps the first boost and sends it again. Returns the sent_boosts row.
+ *
+ * A server that can't fetch the post when a boost arrives drops the boost and
+ * still answers 202, so nothing here shows it was lost. The repeat has the same
+ * id, which servers that have the boost ignore, and the current time, because
+ * Mastodon leaves boosts older than six hours out of home feeds.
  *
  * Throws InvalidArgumentException, with a message for the user, when the
  * post cannot be found or is not public.
@@ -37,7 +42,11 @@ function boost_post(array $account, string $url, ?callable $fetch = null): array
         "SELECT * FROM sent_boosts WHERE account_id = ? AND object_id = ?",
         [$account['id'], $target['id']]
     );
-    if ($existing) return $existing;
+    if ($existing) {
+        $announce = build_announce($account, $existing['activity_id'], $existing['object_id'], $existing['author_uri']);
+        deliver_to_followers($announce, $account, boost_author_inboxes($existing, $fetch));
+        return $existing;
+    }
 
     $fields = ['content_text' => null, 'summary' => '', 'language' => '', 'url' => '', 'attachment_count' => 0,
                'published_at' => null, 'updated_at' => null, 'actor_name' => '', 'actor_handle' => '', 'actor_url' => ''];
